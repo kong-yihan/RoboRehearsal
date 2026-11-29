@@ -1,0 +1,20 @@
+{
+  "name": "embodied-scene",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "build:single": "vite build --base=./ && node scripts/build-single-file.mjs",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mujoco/mujoco": "^4.0.1",
+    "cannon-es": "^0.20.0",
+    "three": "^0.183.0"
+  },
+  "devDependencies": {
+    "vite": "^8.0.0"
+  }
+}

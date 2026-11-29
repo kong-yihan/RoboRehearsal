@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f1f0eb" />
+    <title>具身智能 · 三维场景</title>
+  </head>
+  <body>
+    <main class="workspace">
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">具身智能</p>
+          <h1>三维场景</h1>
+        </div>
+        <span class="engine-label">Three.js · Cannon ES</span>
+      </header>
+
+      <section class="scene" aria-label="推方块仿真场景">
+        <div id="viewport" class="viewport">
+          <p id="scene-status" class="scene-status" role="status">正在加载场景…</p>
+          <div class="scene-hud">
+            <p id="task-status" class="task-status" role="status">任务：把方块推入绿色目标区</p>
+            <p id="simulation-time" class="simulation-time">已暂停 · 0.00 秒</p>
+            <p id="scene-metrics" class="simulation-time">高度 — · 距目标中心 —</p>
+          </div>
+        </div>
+        <footer class="scene-toolbar">
+          <div class="simulation-toolbar">
+            <div class="scene-actions" role="group" aria-label="仿真控制">
+              <button id="toggle-simulation" class="reset-button primary-button" type="button" disabled>运行</button>
+              <button id="step-simulation" class="reset-button" type="button" disabled>单步</button>
+              <button id="reset-scene" class="reset-button" type="button" disabled>场景复位</button>
+            </div>
+            <div class="scene-actions" role="group" aria-label="小车控制">
+              <button id="auto-drive" class="reset-button" type="button" aria-pressed="false" disabled>自动推送</button>
+              <button class="reset-button drive-button" type="button" data-drive="left" aria-label="小车左转" disabled>←</button>
+              <button class="reset-button drive-button" type="button" data-drive="forward" aria-label="小车前进" disabled>↑</button>
+              <button class="reset-button drive-button" type="button" data-drive="backward" aria-label="小车后退" disabled>↓</button>
+              <button class="reset-button drive-button" type="button" data-drive="right" aria-label="小车右转" disabled>→</button>
+            </div>
+          </div>
+          <div id="scene-controls" class="control-hints">
+            <span class="desktop-hints">
+              <span><kbd>左键拖动方块</kbd> 水平移动</span>
+              <span><kbd>Ctrl + 左键拖动方块</kbd> 旋转方块</span>
+              <span><kbd>Ctrl + 右键拖动方块</kbd> 垂直平移</span>
+              <span><kbd>Ctrl + Shift + 右键拖动方块</kbd> 水平平移</span>
+              <span><kbd>拖动空白处</kbd> 旋转视角</span>
+              <span><kbd>滚轮</kbd> 缩放</span>
+              <span><kbd>WASD / 方向键</kbd> 驾驶小车</span>
+            </span>
+            <span class="touch-hints"><span><kbd>拖动方块</kbd> 移动</span> <span><kbd>拖动空白处</kbd> 旋转</span> <span><kbd>空白处双指捏合</kbd> 缩放</span></span>
+          </div>
+          <div class="scene-actions">
+            <button id="reset-cube" class="reset-button" type="button" disabled>方块归位</button>
+            <button id="reset-view" class="reset-button" type="button" disabled>重置视角</button>
+          </div>
+        </footer>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

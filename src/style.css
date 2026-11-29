@@ -1,0 +1,194 @@
+:root {
+  color: #202321;
+  background: #f1f0eb;
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-synthesis: none;
+  color-scheme: light;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; }
+
+.workspace {
+  width: min(100% - 56px, 1440px);
+  margin-inline: auto;
+  padding-block: clamp(24px, 5vh, 64px) 24px;
+}
+
+.page-header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.eyebrow {
+  margin: 0 0 6px;
+  color: #3658b0;
+  font-size: 0.78rem;
+  font-weight: 720;
+  letter-spacing: 0.15em;
+}
+
+h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 4vw, 2.7rem);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.engine-label, kbd {
+  font-family: ui-monospace, "Cascadia Code", "Microsoft YaHei", monospace;
+}
+
+.engine-label {
+  border-bottom: 1px solid #9b9d96;
+  padding: 0 0 5px;
+  color: #464b47;
+  font-size: 0.8rem;
+}
+
+.scene {
+  overflow: hidden;
+  border: 1px solid #c8c9bf;
+  border-radius: 12px;
+  background: #fcfbf8;
+  box-shadow: 0 12px 32px rgb(31 35 33 / 7%);
+}
+
+.viewport {
+  position: relative;
+  height: clamp(280px, 68vh, 880px);
+  height: clamp(280px, 68svh, 880px);
+  background: #e6ebe7;
+}
+
+.viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.viewport canvas.is-over-cube { cursor: move; }
+.viewport canvas:active,
+.viewport canvas.is-dragging-cube { cursor: grabbing; }
+
+.scene-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 20px;
+  color: #3d4741;
+  text-align: center;
+}
+
+.scene-status[hidden] { display: none; }
+
+.scene-hud {
+  position: absolute;
+  z-index: 1;
+  inset: 12px auto auto 12px;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border: 1px solid rgb(32 48 38 / 16%);
+  border-radius: 8px;
+  background: rgb(252 251 248 / 92%);
+  pointer-events: none;
+}
+
+.scene-hud p { margin: 0; }
+.task-status { color: #254734; font-size: 0.85rem; font-weight: 700; }
+.task-status[data-success="true"] { color: #08623e; }
+.scene-hud .simulation-time { margin-top: 3px; font-size: 0.76rem; font-variant-numeric: tabular-nums; }
+
+.simulation-toolbar {
+  display: flex;
+  justify-content: space-between;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.primary-button:not(:disabled) {
+  color: white;
+  background: #3658b0;
+  border-color: #3658b0;
+}
+
+.primary-button:hover:not(:disabled) { background: #28468f; }
+.drive-button { min-width: 40px; touch-action: none; user-select: none; }
+.drive-button[data-active], #auto-drive[aria-pressed="true"] { background: #dce7ff; }
+
+.scene-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-height: 60px;
+  padding: 10px 16px;
+  border-top: 1px solid #c8c9bf;
+}
+
+.control-hints {
+  color: #46504a;
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+
+kbd {
+  display: inline-block;
+  padding: 0 0.35em;
+  border-radius: 4px;
+  background: #eeeee8;
+  color: #282c28;
+  font-size: 0.95em;
+  font-weight: 600;
+}
+
+.desktop-hints, .touch-hints, .scene-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.control-hints span > span { white-space: nowrap; }
+.touch-hints { display: none; }
+
+.reset-button {
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid #ccd0c8;
+  border-radius: 6px;
+  background: #fff;
+  color: #282d28;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.reset-button:hover:not(:disabled) { background: #edf1fc; }
+.reset-button:disabled { opacity: 0.55; cursor: default; }
+
+.reset-button:focus-visible {
+  outline: 2px solid #3658b0;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .desktop-hints { display: none; }
+  .touch-hints { display: flex; }
+}
+
+@media (max-width: 560px) {
+  .workspace { width: calc(100% - 24px); }
+  .viewport { height: clamp(260px, 65svh, 600px); }
+  .scene-toolbar { padding-inline: 10px; column-gap: 6px; }
+  .reset-button { padding-inline: 9px; }
+}

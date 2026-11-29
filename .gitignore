@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-single/
+.vite/
+.npm-cache/
+/embodied-scene-deploy.zip
+/embodied-scene-single-file.zip
