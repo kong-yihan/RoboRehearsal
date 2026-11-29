@@ -1,17 +1,16 @@
 {
-  "name": "embodied-scene",
+  "name": "robo-rehearsal",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build --base=./",
-    "build:single": "vite build --base=./ && node scripts/build-single-file.mjs",
+    "build:single": "vite build --base=./ --mode single --outDir dist-single/.bundle && node scripts/build-single-file.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
     "@mujoco/mujoco": "^4.0.1",
-    "cannon-es": "^0.20.0",
     "three": "^0.183.0"
   },
   "devDependencies": {

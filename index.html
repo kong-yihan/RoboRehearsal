@@ -4,59 +4,136 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f1f0eb" />
-    <title>具身智能 · 三维场景</title>
+    <title>机演工坊 · RoboRehearsal</title>
   </head>
   <body>
     <main class="workspace">
       <header class="page-header">
-        <div>
-          <p class="eyebrow">具身智能</p>
-          <h1>三维场景</h1>
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">R<span>+</span></div>
+          <div><p class="eyebrow">ROBOREHEARSAL</p><h1>机演工坊</h1></div>
         </div>
-        <span class="engine-label">Three.js · Cannon ES</span>
       </header>
 
-      <section class="scene" aria-label="推方块仿真场景">
-        <div id="viewport" class="viewport">
-          <p id="scene-status" class="scene-status" role="status">正在加载场景…</p>
-          <div class="scene-hud">
-            <p id="task-status" class="task-status" role="status">任务：把方块推入绿色目标区</p>
-            <p id="simulation-time" class="simulation-time">已暂停 · 0.00 秒</p>
-            <p id="scene-metrics" class="simulation-time">高度 — · 距目标中心 —</p>
-          </div>
+      <section id="robot-page" aria-labelledby="robot-title">
+        <div class="workbench-heading">
+          <div><h2 id="robot-title">机器人工作台</h2><p>导入 MJCF 或 URDF，检查关节并运行物理仿真。</p></div>
+          <span class="engine-label">THREE.JS / MUJOCO</span>
         </div>
-        <footer class="scene-toolbar">
-          <div class="simulation-toolbar">
-            <div class="scene-actions" role="group" aria-label="仿真控制">
-              <button id="toggle-simulation" class="reset-button primary-button" type="button" disabled>运行</button>
-              <button id="step-simulation" class="reset-button" type="button" disabled>单步</button>
-              <button id="reset-scene" class="reset-button" type="button" disabled>场景复位</button>
-            </div>
-            <div class="scene-actions" role="group" aria-label="小车控制">
-              <button id="auto-drive" class="reset-button" type="button" aria-pressed="false" disabled>自动推送</button>
-              <button class="reset-button drive-button" type="button" data-drive="left" aria-label="小车左转" disabled>←</button>
-              <button class="reset-button drive-button" type="button" data-drive="forward" aria-label="小车前进" disabled>↑</button>
-              <button class="reset-button drive-button" type="button" data-drive="backward" aria-label="小车后退" disabled>↓</button>
-              <button class="reset-button drive-button" type="button" data-drive="right" aria-label="小车右转" disabled>→</button>
-            </div>
+        <div class="robot-layout">
+          <div class="robot-main">
+            <section class="scene robot-scene" aria-label="机器人三维场景">
+              <div class="viewport robot-viewport" id="robot-viewport">
+                <p class="scene-status" id="robot-loading" role="status">正在加载示例模型…</p>
+                <div class="scene-hud robot-hud"><strong id="robot-name">宇树 Go2</strong><span id="robot-counts">等待模型</span><span id="robot-selection" role="status">点击模型部件以检查关节</span></div>
+              </div>
+              <div class="robot-toolbar">
+                <div class="scene-actions" aria-label="机器人仿真控制">
+                  <button id="robot-run" class="reset-button primary-button" type="button" disabled>运行</button>
+                  <button id="robot-step" class="reset-button" type="button" disabled>单步</button>
+                  <button id="robot-reset" class="reset-button" type="button" disabled>复位</button>
+                  <button id="robot-fit" class="reset-button" type="button" disabled>重置视角</button>
+                  <button id="robot-bottom" class="reset-button" type="button" disabled>底视图</button>
+                  <button id="robot-focus" class="reset-button" type="button" disabled>聚焦部件</button>
+                  <label class="check"><input id="robot-collisions" type="checkbox"> 高亮碰撞几何</label>
+                  <label class="compact-field">倍速 <select id="robot-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+                </div>
+                <div class="sim-readouts"><output id="robot-time" class="value-readout">0.000 秒</output><span id="robot-timestep" class="small-label"></span></div>
+              </div>
+            </section>
+            <details class="tool-card" id="clip-panel">
+              <summary>姿态录制与回放 <span class="connection-badge" id="clip-badge">无录制</span></summary>
+              <div class="tool-body">
+                <div class="scene-actions clip-actions">
+                  <label class="compact-field">录制来源 <select id="clip-source"><option value="model">当前仿真模型</option><option value="ros">ROS 2 接收</option></select></label>
+                  <button class="reset-button" id="clip-record" type="button" disabled>开始录制</button>
+                  <button class="reset-button" id="clip-play" type="button" disabled>回放</button>
+                  <button class="reset-button" id="clip-export" type="button" disabled>导出 JSON</button>
+                  <label class="file-button">导入 JSON<input id="clip-file" aria-label="导入姿态录制" type="file" accept=".json,application/json"></label>
+                </div>
+                <div class="clip-timeline"><input id="clip-seek" type="range" min="0" max="0" step="any" value="0" aria-label="回放位置" disabled><output id="clip-time" class="value-readout">0.00 / 0.00 秒</output></div>
+                <p class="panel-status" id="clip-status" role="status">记录关节位置，可以拖动进度条检查任意时刻。</p>
+              </div>
+            </details>
+            <details class="tool-card" id="model-editor">
+              <summary>模型源码 <span class="connection-badge" id="source-badge"></span></summary>
+              <div class="tool-body">
+                <label class="compact-field">XML 文件 <select id="source-file" disabled></select></label>
+                <textarea id="model-source" aria-label="模型 XML 源码" spellcheck="false" disabled></textarea>
+                <div class="scene-actions">
+                  <button id="source-apply" class="reset-button primary-button" type="button" disabled>应用修改</button>
+                  <button id="source-revert" class="reset-button" type="button" disabled>撤销编辑</button>
+                  <button id="source-export" class="reset-button" type="button" disabled>下载当前文件</button>
+                </div>
+                <p class="panel-status" id="source-status" role="status">选择入口或关联 XML，修改后使用「应用修改」重新加载模型。</p>
+              </div>
+            </details>
+            <details class="tool-card ros-card" id="ros-panel">
+              <summary>ROS 2 联调 <span class="connection-badge" id="ros-state" data-state="idle">未连接</span></summary>
+              <div class="tool-body">
+                <form id="ros-form" class="ros-form">
+                  <label>rosbridge 地址<input id="ros-url" value="ws://localhost:9090" required></label>
+                  <label>订阅关节状态<input id="ros-input-topic" value="/joint_states" required></label>
+                  <label>发布仿真状态<input id="ros-output-topic" value="/rehearsal/joint_states" required></label>
+                  <button id="ros-connect" class="reset-button" type="submit">连接</button>
+                </form>
+                <div class="ros-actions">
+                  <label class="check"><input id="ros-follow" type="checkbox"> 跟随接收姿态</label>
+                  <button id="ros-publish" class="reset-button" type="button" disabled>发布当前姿态</button>
+                </div>
+                <dl class="ros-metrics" aria-label="关节状态诊断">
+                  <div><dt>已接收</dt><dd id="ros-count">0 条</dd></div>
+                  <div><dt>接收频率</dt><dd id="ros-rate">—</dd></div>
+                  <div><dt>匹配关节</dt><dd id="ros-match">—</dd></div>
+                  <div><dt>最新状态</dt><dd id="ros-freshness">—</dd></div>
+                </dl>
+                <p id="ros-report" class="panel-status" role="status">连接后按关节名称匹配消息。旋转量使用弧度，移动量使用米。</p>
+              </div>
+            </details>
           </div>
-          <div id="scene-controls" class="control-hints">
-            <span class="desktop-hints">
-              <span><kbd>左键拖动方块</kbd> 水平移动</span>
-              <span><kbd>Ctrl + 左键拖动方块</kbd> 旋转方块</span>
-              <span><kbd>Ctrl + 右键拖动方块</kbd> 垂直平移</span>
-              <span><kbd>Ctrl + Shift + 右键拖动方块</kbd> 水平平移</span>
-              <span><kbd>拖动空白处</kbd> 旋转视角</span>
-              <span><kbd>滚轮</kbd> 缩放</span>
-              <span><kbd>WASD / 方向键</kbd> 驾驶小车</span>
-            </span>
-            <span class="touch-hints"><span><kbd>拖动方块</kbd> 移动</span> <span><kbd>拖动空白处</kbd> 旋转</span> <span><kbd>空白处双指捏合</kbd> 缩放</span></span>
-          </div>
-          <div class="scene-actions">
-            <button id="reset-cube" class="reset-button" type="button" disabled>方块归位</button>
-            <button id="reset-view" class="reset-button" type="button" disabled>重置视角</button>
-          </div>
-        </footer>
+          <aside class="robot-inspector" aria-label="机器人调试工具">
+            <section class="tool-card" aria-labelledby="import-title">
+              <div class="tool-heading"><h3 id="import-title">模型导入</h3></div>
+              <div class="tool-body">
+                <div class="model-entry-row preset-row">
+                  <label>内置模型
+                    <select id="robot-preset"><option value="go2">宇树 Go2</option><option value="arm">桌面机械臂</option></select>
+                  </label>
+                  <button id="robot-demo" class="reset-button" type="button" aria-label="加载内置模型">加载</button>
+                </div>
+                <div class="import-choices">
+                  <label class="file-button">选择文件<input id="model-files" aria-label="选择模型文件" type="file" multiple accept=".xml,.urdf,.obj,.stl,.ply,.msh,.png,.jpg,.jpeg,.bin"></label>
+                  <label class="file-button">选择文件夹<input id="model-folder" aria-label="选择模型文件夹" type="file" webkitdirectory multiple></label>
+                </div>
+                <div id="model-entry-row" class="model-entry-row" hidden><label>入口模型<select id="model-entry"></select></label><button id="model-import" class="reset-button" type="button">加载</button></div>
+                <p class="panel-status" id="model-status" role="status">有网格或 include 的模型请选文件夹。</p>
+                <a class="model-license" id="go2-license" download="Unitree-Go2-LICENSE.txt">Go2 模型许可</a>
+              </div>
+            </section>
+            <section class="tool-card" aria-labelledby="joint-title">
+              <div class="tool-heading"><h3 id="joint-title">关节与执行器</h3><span class="small-label" id="joint-mode">姿态调试</span></div>
+              <div class="joint-tools"><input id="joint-filter" type="search" placeholder="筛选关节或执行器" aria-label="筛选关节或执行器"></div>
+              <div class="tool-body joint-body"><div id="robot-joints"></div><div id="robot-actuators"></div><p id="joint-empty" class="panel-status" hidden>没有匹配的关节或执行器。</p></div>
+            </section>
+            <details class="tool-card" id="robot-tree-card"><summary>刚体树</summary><div class="tool-body" id="robot-tree"></div></details>
+            <details class="tool-card" id="robot-guide-card">
+              <summary>语音导览</summary>
+              <div class="tool-body">
+                <div class="guide-heading"><strong data-guide-title></strong><span class="small-label" data-guide-progress></span></div>
+                <p class="guide-text" data-caption></p>
+                <div class="scene-actions">
+                  <button type="button" class="reset-button" data-prev>上一步</button>
+                  <button type="button" class="reset-button" data-next>下一步</button>
+                  <button type="button" class="reset-button" data-speak>播放讲解</button>
+                  <button type="button" class="reset-button" data-guide-demo>执行演示</button>
+                  <button type="button" class="reset-button" data-listen>语音指令</button>
+                </div>
+                <form class="command-form"><input aria-label="输入教学指令" placeholder="如：下一步、单步、暂停"><button class="reset-button" type="submit">执行</button></form>
+                <p class="panel-status" data-voice-status role="status"></p>
+              </div>
+            </details>
+          </aside>
+        </div>
       </section>
     </main>
     <script type="module" src="/src/main.js"></script>

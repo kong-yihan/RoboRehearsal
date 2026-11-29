@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const distDir = resolve('dist');
+const distDir = resolve('dist-single', '.bundle');
 const outDir = resolve('dist-single');
 const html = readFileSync(resolve(distDir, 'index.html'), 'utf8');
 

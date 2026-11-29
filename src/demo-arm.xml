@@ -1,0 +1,37 @@
+<mujoco model="桌面机械臂">
+  <compiler angle="radian"/>
+  <option timestep="0.004" gravity="0 0 -9.81" integrator="implicitfast"/>
+  <default>
+    <joint damping="1.5" armature="0.08"/>
+    <geom friction="0.8 0.05 0.01"/>
+    <position kp="60"/>
+  </default>
+  <worldbody>
+    <geom name="floor" type="plane" size="0 0 0.1" rgba="0.85 0.89 0.87 1"/>
+    <geom name="pedestal" type="cylinder" pos="0 0 0.10" size="0.34 0.10" rgba="0.10 0.19 0.22 1"/>
+    <body name="turret" pos="0 0 0.26">
+      <joint name="base_yaw" type="hinge" axis="0 0 1" range="-2.6 2.6"/>
+      <geom type="cylinder" size="0.25 0.06" rgba="0.22 0.37 0.37 1"/>
+      <geom name="spindle" type="cylinder" fromto="0 0 0.045 0 0 0.25" size="0.106" rgba="0.14 0.31 0.29 1"/>
+      <body name="upper_arm" pos="0 0 0.25">
+        <joint name="shoulder" type="hinge" axis="0 1 0" range="-1.1 1.1"/>
+        <geom type="capsule" fromto="0 0 0 0 0 0.76" size="0.102" rgba="0.13 0.54 0.43 1"/>
+        <body name="forearm" pos="0 0 0.76" euler="0 0.8 0">
+          <joint name="elbow" type="hinge" axis="0 1 0" range="-1.2 1.1"/>
+          <geom type="cylinder" fromto="0 -0.16 0 0 0.16 0" size="0.13" rgba="0.12 0.24 0.27 1"/>
+          <geom type="capsule" fromto="0 0 0 0 0 0.57" size="0.08" rgba="0.86 0.54 0.21 1"/>
+          <body name="tool" pos="0 0 0.64">
+            <geom type="box" size="0.095 0.14 0.06" rgba="0.11 0.23 0.26 1"/>
+            <geom type="box" pos="0 -0.10 0.10" size="0.035 0.032 0.10" rgba="0.11 0.23 0.26 1"/>
+            <geom type="box" pos="0 0.10 0.10" size="0.035 0.032 0.10" rgba="0.11 0.23 0.26 1"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="base_target" joint="base_yaw" ctrlrange="-2.6 2.6"/>
+    <position name="shoulder_target" joint="shoulder" ctrlrange="-1.1 1.1"/>
+    <position name="elbow_target" joint="elbow" ctrlrange="-1.2 1.1"/>
+  </actuator>
+</mujoco>
