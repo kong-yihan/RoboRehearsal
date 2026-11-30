@@ -1,4 +1,5 @@
 import loadMujoco from "@mujoco/mujoco";
+import { createPerturbation } from "./scene-perturbation.js";
 
 let engine;
 
@@ -35,13 +36,27 @@ function describeModel(mj, model) {
       max: limited ? model.jnt_range[2 * id + 1] : fallbackRange,
     };
   });
-  const actuators = Array.from({ length: model.nu }, (_, id) => ({
-    id,
-    name: idToName("ACTUATOR", model.name_actuatoradr, id) || `actuator_${id}`,
-    min: model.actuator_ctrllimited[id] ? model.actuator_ctrlrange[2 * id] : -1,
-    max: model.actuator_ctrllimited[id] ? model.actuator_ctrlrange[2 * id + 1] : 1,
+  const actuators = Array.from({ length: model.nu }, (_, id) => {
+    const name = idToName("ACTUATOR", model.name_actuatoradr, id);
+    const limited = Boolean(model.actuator_ctrllimited[id]);
+    const directJoint = model.actuator_trntype[id] === mj.mjtTrn.mjTRN_JOINT.value;
+    const isMotor = directJoint && model.actuator_dyntype[id] === mj.mjtDyn.mjDYN_NONE.value
+      && model.actuator_gaintype[id] === mj.mjtGain.mjGAIN_FIXED.value
+      && model.actuator_biastype[id] === mj.mjtBias.mjBIAS_NONE.value;
+    return {
+      id, name: name || "actuator_" + id, named: Boolean(name), limited,
+      min: limited ? model.actuator_ctrlrange[2 * id] : -1,
+      max: limited ? model.actuator_ctrlrange[2 * id + 1] : 1,
+      joint: directJoint ? joints[model.actuator_trnid[2 * id]] : undefined,
+      torqueRatio: isMotor ? model.actuator_gear[6 * id] * model.actuator_gainprm[(model.actuator_gainprm.length / model.nu) * id] : 0,
+    };
+  });
+  const sensors = Array.from({ length: model.nsensor }, (_, id) => ({
+    name: idToName("SENSOR", model.name_sensoradr, id),
+    offset: model.sensor_adr[id],
+    size: model.sensor_dim[id],
   }));
-  return { bodies, joints, actuators };
+  return { bodies, joints, actuators, sensors };
 }
 
 export function createRobotModel(mj, source) {
@@ -71,7 +86,8 @@ export function createRobotModel(mj, source) {
     }
 
     reset();
-    const { bodies, joints, actuators } = describeModel(mj, model);
+    const { bodies, joints, actuators, sensors } = describeModel(mj, model);
+    const perturbation = createPerturbation(mj, model, data, bodies);
     const namedJoints = new Map(joints.filter(joint => joint.named && joint.scalar).map(joint => [joint.name, joint]));
     const timestep = model.opt.timestep;
     if (!Number.isFinite(timestep) || timestep <= 0) throw new Error("模型的物理步长必须大于零。");
@@ -114,17 +130,23 @@ export function createRobotModel(mj, source) {
     }
 
     return {
-      model, data, bodies, joints, actuators, timestep, applyJointState, readJointState,
+      model, data, bodies, joints, actuators, sensors, timestep, perturbation, policyPreset: source.policyPreset, applyJointState, readJointState,
       editJoint(joint, value) {
         setJoint(joint, value);
         mj.mj_forward(model, data);
       },
-      step(count = 1) {
-        for (let index = 0; index < count; index++) mj.mj_step(model, data);
+      step(count = 1, beforeStep) {
+        for (let index = 0; index < count; index++) {
+          beforeStep?.();
+          perturbation.apply(timestep);
+          try { mj.mj_step(model, data); }
+          finally { perturbation.release(); }
+        }
         mj.mj_forward(model, data);
       },
-      reset,
+      reset() { perturbation.clear(); reset(); },
       dispose() {
+        perturbation.dispose();
         data.delete();
         model.delete();
       },

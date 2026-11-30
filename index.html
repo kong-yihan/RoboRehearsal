@@ -3,45 +3,114 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f1f0eb" />
+    <meta name="theme-color" content="#171f30" />
     <title>机演工坊 · RoboRehearsal</title>
   </head>
   <body>
+    <a class="skip-nav" href="#robot-page">跳到工作台</a>
+    <nav class="studio-rail" aria-label="工作台导航">
+      <div class="studio-mark" aria-hidden="true"><i></i><i></i></div>
+      <a href="#robot-page" aria-current="location"><i class="glyph glyph-view" aria-hidden="true"></i><span>视图</span></a>
+      <a href="#import-panel"><i class="glyph glyph-model" aria-hidden="true"></i><span>模型</span></a>
+      <a href="#policy-panel"><i class="glyph glyph-policy" aria-hidden="true"></i><span>策略</span></a>
+      <a href="#clip-panel"><i class="glyph glyph-clip" aria-hidden="true"></i><span>录制</span></a>
+      <a href="#model-editor"><i class="glyph glyph-code" aria-hidden="true"></i><span>源码</span></a>
+      <a href="#ros-panel"><i class="glyph glyph-ros" aria-hidden="true"></i><span>ROS 2</span></a>
+      <a href="#robot-guide-card"><i class="glyph glyph-voice" aria-hidden="true"></i><span>导览</span></a>
+    </nav>
     <main class="workspace">
-      <header class="page-header">
-        <div class="brand">
-          <div class="brand-mark" aria-hidden="true">R<span>+</span></div>
-          <div><p class="eyebrow">ROBOREHEARSAL</p><h1>机演工坊</h1></div>
-        </div>
+      <header class="studio-header">
+        <div class="wordmark" lang="en">Robo<span>Rehearsal</span></div>
+        <span class="header-divider" aria-hidden="true"></span><span class="studio-name">机演工坊</span>
+        <div class="engine-label" aria-label="渲染与物理引擎">Three.js <span>/</span> MuJoCo</div>
       </header>
-
-      <section id="robot-page" aria-labelledby="robot-title">
+      <section id="robot-page" tabindex="-1" aria-labelledby="robot-title">
         <div class="workbench-heading">
-          <div><h2 id="robot-title">机器人工作台</h2><p>导入 MJCF 或 URDF，检查关节并运行物理仿真。</p></div>
-          <span class="engine-label">THREE.JS / MUJOCO</span>
+          <h1 id="robot-title">机器人工作台</h1>
+          <span id="studio-state" class="studio-state" role="status">正在加载</span>
         </div>
         <div class="robot-layout">
           <div class="robot-main">
             <section class="scene robot-scene" aria-label="机器人三维场景">
+              <div class="scene-header">
+                <div class="scene-identity"><strong id="robot-name">宇树 Go2</strong><span id="robot-counts">等待模型</span></div>
+                <div class="view-tools" aria-label="场景视角">
+                  <button id="robot-fit" type="button" disabled>重置视角</button>
+                  <button id="robot-bottom" type="button" disabled>底视图</button>
+                  <button id="robot-focus" type="button" disabled>聚焦部件</button>
+                </div>
+              </div>
+              <div class="scene-interaction">
+                <div class="interaction-modes" role="group" aria-label="场景交互模式">
+                  <button type="button" data-interaction="view" aria-pressed="false">查看</button>
+                  <button type="button" data-interaction="pull" aria-pressed="true">拖动</button>
+                  <button type="button" data-interaction="push" aria-pressed="false">推动</button>
+                  <button type="button" data-interaction="grab" aria-pressed="false" title="在 Go2 交互场抓取道具" disabled>抓取</button>
+                </div>
+                <label class="field interaction-strength">施力上限 <input id="scene-strength" type="range" min="5" max="120" value="55" step="5"><output for="scene-strength" id="scene-strength-value">55 N</output></label>
+                <label class="check"><input id="scene-follow" type="checkbox"> 跟随镜头</label>
+              </div>
               <div class="viewport robot-viewport" id="robot-viewport">
                 <p class="scene-status" id="robot-loading" role="status">正在加载示例模型…</p>
-                <div class="scene-hud robot-hud"><strong id="robot-name">宇树 Go2</strong><span id="robot-counts">等待模型</span><span id="robot-selection" role="status">点击模型部件以检查关节</span></div>
+                <span id="robot-selection" class="pick-status" role="status">点击模型部件以检查关节</span>
+                <p id="scene-gesture-hint" class="gesture-hint">按住模型拖动，拖空白处旋转</p>
+                <div class="axis-gizmo" aria-hidden="true"><i data-axis="x"><b>X</b></i><i data-axis="y"><b>Y</b></i><i data-axis="z"><b>Z</b></i></div>
               </div>
               <div class="robot-toolbar">
-                <div class="scene-actions" aria-label="机器人仿真控制">
-                  <button id="robot-run" class="reset-button primary-button" type="button" disabled>运行</button>
+                <div class="transport" aria-label="仿真控制">
+                  <button id="robot-run" class="reset-button primary-button" type="button" title="空格切换运行" disabled>运行</button>
                   <button id="robot-step" class="reset-button" type="button" disabled>单步</button>
-                  <button id="robot-reset" class="reset-button" type="button" disabled>复位</button>
-                  <button id="robot-fit" class="reset-button" type="button" disabled>重置视角</button>
-                  <button id="robot-bottom" class="reset-button" type="button" disabled>底视图</button>
-                  <button id="robot-focus" class="reset-button" type="button" disabled>聚焦部件</button>
-                  <label class="check"><input id="robot-collisions" type="checkbox"> 高亮碰撞几何</label>
+                  <button id="robot-reset" class="reset-button" type="button" title="R 复位" disabled>复位</button>
                   <label class="compact-field">倍速 <select id="robot-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
                 </div>
-                <div class="sim-readouts"><output id="robot-time" class="value-readout">0.000 秒</output><span id="robot-timestep" class="small-label"></span></div>
+                <label class="check"><input id="robot-collisions" type="checkbox"> 高亮碰撞几何</label>
               </div>
+              <div class="scene-readouts"><span class="time-group">仿真时间 <output id="robot-time" class="value-readout">0.000 秒</output></span><span id="robot-timestep" class="small-label"></span></div>
             </section>
-            <details class="tool-card" id="clip-panel">
+            <div class="dock-heading"><h2>调试工具</h2></div>
+            <details class="tool-card dock-panel" id="policy-panel">
+              <summary>策略调试 <span class="connection-badge" id="policy-badge">未加载</span></summary>
+              <div class="tool-body">
+                <div class="policy-file-row">
+                  <div class="scene-actions">
+                    <button id="policy-demo" class="reset-button" type="button" disabled>加载 Go2 站姿示例</button>
+                    <label class="file-button">导入 ONNX<input id="policy-file" aria-label="导入 ONNX 策略" type="file" accept=".onnx"></label>
+                  </div>
+                  <span id="policy-filename" class="small-label">未选择 ONNX</span>
+                </div>
+                <details class="policy-map">
+                  <summary>观测与动作映射</summary>
+                  <div class="scene-actions">
+                    <button id="policy-template" class="reset-button" type="button" disabled>从当前模型生成</button>
+                    <label class="file-button">导入映射<input id="policy-config-file" aria-label="导入策略映射" type="file" accept=".json"></label>
+                    <button id="policy-config-save" class="reset-button" type="button" disabled>导出映射</button>
+                  </div>
+                  <textarea id="policy-mapping" aria-label="策略映射 JSON" spellcheck="false" rows="10" placeholder="加载示例以查看配置"></textarea>
+                </details>
+                <fieldset class="policy-commands" id="policy-commands" hidden>
+                  <legend>策略指令</legend>
+                  <div id="policy-command-fields"></div>
+                </fieldset>
+                <div class="scene-actions policy-transport">
+                  <button id="policy-run" class="reset-button primary-button" type="button" disabled>运行策略</button>
+                  <button id="policy-preview" class="reset-button" type="button" disabled>检验并试算</button>
+                </div>
+                <p class="panel-status" id="policy-status" role="status">加载当前场景的策略示例，或导入 ONNX 和映射。</p>
+                <a class="model-license" id="onnx-license" download="onnxruntime-MIT.txt">ONNX Runtime 许可</a>
+                <div id="policy-monitor" hidden>
+                  <dl class="ros-metrics" aria-label="策略推理指标">
+                    <div><dt>输入 → 输出</dt><dd id="policy-shape">—</dd></div>
+                    <div><dt>控制频率</dt><dd id="policy-rate">—</dd></div>
+                    <div><dt>最近推理耗时</dt><dd id="policy-latency">—</dd></div>
+                  </dl>
+                  <div class="policy-data">
+                    <section aria-labelledby="observation-title"><h3 id="observation-title">观测向量</h3><dl id="policy-observations"></dl></section>
+                    <section aria-labelledby="action-title"><h3 id="action-title">动作 → 执行器控制值</h3><dl id="policy-actions"></dl></section>
+                  </div>
+                </div>
+              </div>
+            </details>
+            <details class="tool-card dock-panel" id="clip-panel">
               <summary>姿态录制与回放 <span class="connection-badge" id="clip-badge">无录制</span></summary>
               <div class="tool-body">
                 <div class="scene-actions clip-actions">
@@ -55,7 +124,7 @@
                 <p class="panel-status" id="clip-status" role="status">记录关节位置，可以拖动进度条检查任意时刻。</p>
               </div>
             </details>
-            <details class="tool-card" id="model-editor">
+            <details class="tool-card dock-panel" id="model-editor">
               <summary>模型源码 <span class="connection-badge" id="source-badge"></span></summary>
               <div class="tool-body">
                 <label class="compact-field">XML 文件 <select id="source-file" disabled></select></label>
@@ -68,7 +137,7 @@
                 <p class="panel-status" id="source-status" role="status">选择入口或关联 XML，修改后使用「应用修改」重新加载模型。</p>
               </div>
             </details>
-            <details class="tool-card ros-card" id="ros-panel">
+            <details class="tool-card dock-panel ros-card" id="ros-panel">
               <summary>ROS 2 联调 <span class="connection-badge" id="ros-state" data-state="idle">未连接</span></summary>
               <div class="tool-body">
                 <form id="ros-form" class="ros-form">
@@ -92,12 +161,12 @@
             </details>
           </div>
           <aside class="robot-inspector" aria-label="机器人调试工具">
-            <section class="tool-card" aria-labelledby="import-title">
+            <section id="import-panel" tabindex="-1" class="tool-card import-panel" aria-labelledby="import-title">
               <div class="tool-heading"><h3 id="import-title">模型导入</h3></div>
               <div class="tool-body">
                 <div class="model-entry-row preset-row">
                   <label>内置模型
-                    <select id="robot-preset"><option value="go2">宇树 Go2</option><option value="arm">桌面机械臂</option></select>
+                    <select id="robot-preset"><option value="go2">宇树 Go2</option><option value="go2-lab">Go2 交互场</option><option value="cartpole">倒立摆</option><option value="arm">桌面机械臂</option></select>
                   </label>
                   <button id="robot-demo" class="reset-button" type="button" aria-label="加载内置模型">加载</button>
                 </div>

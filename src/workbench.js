@@ -5,7 +5,9 @@ import { createRosBridge } from "./ros-bridge.js";
 import { initModelEditor } from "./model-editor.js";
 import { initPoseRecorder } from "./pose-recorder.js";
 import { validJointState } from "./pose-clip.js";
+import { initPolicyPanel } from "./policy-panel.js";
 import demoXml from "./demo-arm.xml?raw";
+import cartpoleXml from "./models/cartpole.xml?raw";
 import { getGo2Source, go2License } from "./go2-model.js";
 
 const $ = id => document.getElementById(id);
@@ -58,10 +60,23 @@ export function initWorkbench() {
   const loading = $("robot-loading");
   let view;
   try {
-    view = createRobotView($("robot-viewport"), bodyId => inspectBody(bodyId, null, true));
+    view = createRobotView($("robot-viewport"), bodyId => inspectBody(bodyId, null, true), {
+      mode: () => interactionMode,
+      effect: () => pending ? null : current?.perturbation,
+      strength: () => $("scene-strength").valueAsNumber,
+      begin(mode) {
+        if (!current || pending) return false;
+        setRunning(true);
+        $("scene-gesture-hint").textContent = mode === "grab" ? "抓取中 · 松手释放" : "拖动中 · 松手释放";
+        return true;
+      },
+      end: updateGestureHint,
+      push() { setRunning(true); },
+    });
   } catch (error) {
     console.error(error);
     loading.textContent = "无法初始化 Three.js，请在支持 WebGL 2 的浏览器中打开。";
+    $("studio-state").textContent = "场景不可用";
     return;
   }
   const runButton = $("robot-run");
@@ -77,6 +92,8 @@ export function initWorkbench() {
   let jointRows = [];
   let selectedBody = null;
   let selectedJoint = null;
+  let interactionMode = "pull";
+  const modeButtons = [...document.querySelectorAll("[data-interaction]")];
   const treeButtons = new Map();
   let actuatorRows = [];
   let pending = false;
@@ -84,6 +101,8 @@ export function initWorkbench() {
   let frame = 0;
   let lastTime = 0;
   let accumulator = 0;
+  let runVersion = 0;
+  let policyStepsLeft = 0;
   let messages = 0;
   let lastState;
   let lastReport = 0;
@@ -92,6 +111,12 @@ export function initWorkbench() {
   let nextRosFrame = 0;
   let speed = 1;
   let lastInspectorUpdate = 0;
+  const policy = initPolicyPanel({
+    getRobot: () => current,
+    canUseRobot: () => Boolean(current && !pending),
+    startPhysics: () => setRunning(true),
+    pausePhysics: () => setRunning(false),
+  });
   const editor = initModelEditor(getSource => loadModel($("robot-name").textContent, getSource, true));
 
   const setReport = message => { $("ros-report").textContent = message; };
@@ -166,16 +191,27 @@ export function initWorkbench() {
   function refreshControls() {
     const playing = recorder.playing;
     runButton.textContent = running ? "暂停" : "运行";
+    runButton.dataset.running = String(running);
+    const studioState = $("studio-state");
+    studioState.textContent = pending ? "正在加载" : !current ? "等待模型" : playing ? "姿态回放中" : policy.active ? "策略控制中" : running ? "仿真运行中" : "仿真已暂停";
+    studioState.dataset.active = String(!pending && (running || playing));
     runButton.disabled = !current || pending;
     stepButton.disabled = !current || pending || running || playing;
     resetButton.disabled = !current || pending;
     $("robot-fit").disabled = !current;
     $("robot-bottom").disabled = !current;
     $("robot-focus").disabled = pending || selectedBody == null;
+    $("scene-follow").disabled = !current || pending;
+    const grabButton = modeButtons.find(button => button.dataset.interaction === "grab");
+    grabButton.disabled = pending || !current?.perturbation.hasGrabTargets;
+    if (!pending && grabButton.disabled && interactionMode === "grab") setInteractionMode("pull");
     $("ros-publish").disabled = !bridge.connected || !current || !current.joints.some(joint => joint.scalar && joint.named);
     $("joint-mode").textContent = playing ? "姿态回放中" : running ? "物理运行中" : "姿态调试";
     for (const { slider, number } of jointRows) slider.disabled = number.disabled = running || pending || playing;
-    for (const { slider, number } of actuatorRows) slider.disabled = number.disabled = pending || playing;
+    for (const { actuator, slider, number } of actuatorRows) {
+      slider.disabled = number.disabled = pending || playing || Boolean(policy.manages(actuator.id));
+    }
+    policy.refreshControls();
     follow.disabled = !bridge.connected || pending;
     editor.setPending(pending);
     recorder.setPending(pending);
@@ -185,30 +221,63 @@ export function initWorkbench() {
     if (!current) return;
     const { data } = current;
     $("robot-time").textContent = `${format(data.time)} 秒 · ${data.ncon} 个接触`;
-    if (updateInspector) for (const { row, joint, setValue } of jointRows) {
-      if (!row.hidden) setValue(data.qpos[joint.position]);
+    if (updateInspector) {
+      for (const { row, joint, setValue } of jointRows) {
+        if (!row.hidden) setValue(data.qpos[joint.position]);
+      }
+      for (const { row, actuator, setValue } of actuatorRows) {
+        if (!row.hidden) setValue(data.ctrl[actuator.id]);
+      }
     }
     view.update();
   }
 
-  function tick(time) {
+  async function tick(time) {
     if (!running) return;
+    const version = runVersion;
+    const robot = current;
     accumulator += Math.min((time - lastTime) / 1000, 0.1) * speed;
     lastTime = time;
-    const steps = Math.min(Math.floor(accumulator / current.timestep), 100);
+    let steps = Math.min(Math.floor(accumulator / robot.timestep), 100);
     if (steps) {
-      accumulator = Math.min(accumulator - steps * current.timestep, current.timestep);
-      current.step(steps);
-      const updateInspector = time - lastInspectorUpdate >= 80;
-      if (updateInspector) lastInspectorUpdate = time;
-      refreshPose(updateInspector);
+      accumulator = Math.min(accumulator - steps * robot.timestep, robot.timestep);
+      try {
+        if (policy.active) {
+          // Limit catch-up after a stall while retaining the physics substeps for each action.
+          const deadline = performance.now() + 12;
+          while (steps > 0) {
+            if (policyStepsLeft === 0) {
+              if (!(await policy.decide()) || version !== runVersion) return;
+              policyStepsLeft = policy.decimation;
+            }
+            const batch = Math.min(steps, policyStepsLeft);
+            const before = robot.data.time;
+            robot.step(batch, policy.applyControl);
+            if (!(robot.data.time > before)) throw new Error("物理状态无法推进。请复位模型并检查映射。");
+            steps -= batch;
+            policyStepsLeft -= batch;
+            if (performance.now() >= deadline) break;
+          }
+        } else robot.step(steps);
+        const updateInspector = time - lastInspectorUpdate >= 80;
+        if (updateInspector) lastInspectorUpdate = time;
+        refreshPose(updateInspector);
+      } catch (error) {
+        if (version === runVersion) {
+          setRunning(false);
+          policy.fail(error);
+        }
+        return;
+      }
     }
-    frame = requestAnimationFrame(tick);
+    if (version === runVersion) frame = requestAnimationFrame(tick);
   }
 
   function setRunning(next) {
     if (running === next) return;
     running = next;
+    runVersion++;
+    policyStepsLeft = 0;
     if (running) {
       recorder.stopPlayback();
       follow.checked = false;
@@ -217,6 +286,9 @@ export function initWorkbench() {
       frame = requestAnimationFrame(tick);
     } else {
       cancelAnimationFrame(frame);
+      policy.stop();
+      view.cancelInteraction();
+      current?.perturbation.clear();
       refreshPose();
     }
     refreshControls();
@@ -229,6 +301,20 @@ export function initWorkbench() {
     const heading = $("robot-actuators").querySelector("h4");
     if (heading) heading.hidden = actuatorRows.every(({ row }) => row.hidden);
     $("joint-empty").hidden = !query || rows.some(row => !row.hidden);
+  }
+
+  function updateGestureHint() {
+    $("scene-gesture-hint").textContent = {
+      view: "拖动画面旋转，点按部件查看关节",
+      pull: "按住模型拖动，拖空白处旋转",
+      push: "点按模型施力，拖动画面旋转",
+      grab: "抓取蓝色方块或橙色球，松手释放",
+    }[interactionMode];
+  }
+
+  function updateFollow() {
+    const body = selectedBody ?? current?.bodies.find(item => item.name === "base")?.id ?? current?.bodies[1]?.id;
+    view.follow($("scene-follow").checked, body);
   }
 
   function inspectBody(bodyId, preferredJoint = null, reveal = false) {
@@ -254,6 +340,7 @@ export function initWorkbench() {
     $("robot-selection").textContent = detail;
     $("robot-focus").disabled = bodyId == null;
     view.select(bodyId, joint);
+    updateFollow();
     let target;
     for (const item of jointRows) {
       const active = item.joint === joint;
@@ -283,6 +370,7 @@ export function initWorkbench() {
     treeButtons.clear();
     selectedBody = null;
     selectedJoint = null;
+    updateFollow();
     $("robot-selection").textContent = "点击模型部件以检查关节";
     jointRows = [];
     actuatorRows = [];
@@ -329,6 +417,7 @@ export function initWorkbench() {
     root.className = "body-tree";
     const parentLists = new Map([[0, root]]);
     for (const body of current.bodies.slice(1)) {
+      if (current.perturbation.isAnchor(body.id)) continue;
       const node = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
@@ -368,11 +457,13 @@ export function initWorkbench() {
       current?.dispose();
       current = next;
       next = undefined;
+      policy.modelChanged();
       namedJoints = new Set(current.joints.filter(joint => joint.scalar && joint.named).map(joint => joint.name));
       $("robot-timestep").textContent = "步长 " + Number((current.timestep * 1000).toPrecision(5)) + " ms";
       if (!fromEditor) editor.show(source);
       $("robot-name").textContent = source.title || title;
-      $("robot-counts").textContent = `${current.bodies.length - 1} 个刚体 · ${current.joints.length} 个关节 · ${current.actuators.length} 个执行器`;
+      const visibleBodies = current.bodies.filter(body => body.id !== 0 && !current.perturbation.isAnchor(body.id));
+      $("robot-counts").textContent = `${visibleBodies.length} 个刚体 · ${current.joints.length} 个关节 · ${current.actuators.length} 个执行器`;
       view.collisions($("robot-collisions").checked);
       buildInspector();
       refreshMetrics();
@@ -396,12 +487,22 @@ export function initWorkbench() {
   }
 
   function loadDemo() {
-    if ($("robot-preset").value === "arm") {
+    const preset = $("robot-preset").value;
+    if (preset === "cartpole") {
+      const entry = "cartpole.xml";
+      function recompile(documents) {
+        const files = new Map([...documents].map(([name, xml]) => [name, new TextEncoder().encode(xml)]));
+        return { files, mainAlias: entry, title: "倒立摆", entry, documents, recompile, resetKeyframe: "home", policyPreset: "cartpole" };
+      }
+      return loadModel("倒立摆", () => recompile(new Map([[entry, cartpoleXml]])));
+    }
+    if (preset === "arm") {
       const entry = "demo-arm.xml";
       const entries = new Map([[entry, new File([demoXml], entry)]]);
       return loadModel("桌面机械臂", () => prepareModelFiles(entries, entry));
     }
-    return loadModel("宇树 Go2", getGo2Source);
+    const lab = preset === "go2-lab";
+    return loadModel(lab ? "Go2 交互场" : "宇树 Go2", () => getGo2Source(lab));
   }
 
   async function selectFiles(event) {
@@ -450,6 +551,7 @@ export function initWorkbench() {
     recorder.stopPlayback();
     setRunning(false);
     follow.checked = false;
+    view.cancelInteraction();
     current.reset();
     for (const { actuator, setValue } of actuatorRows) setValue(current.data.ctrl[actuator.id]);
     refreshPose();
@@ -458,6 +560,25 @@ export function initWorkbench() {
   $("robot-bottom").addEventListener("click", view.bottomView);
   $("robot-focus").addEventListener("click", () => view.focusBody(selectedBody));
   $("robot-collisions").addEventListener("change", event => view.collisions(event.target.checked));
+  $("scene-follow").addEventListener("change", updateFollow);
+  $("scene-strength").addEventListener("input", event => { $("scene-strength-value").textContent = event.target.value + " N"; });
+  function setInteractionMode(mode) {
+    view.cancelInteraction();
+    current?.perturbation.clear();
+    interactionMode = mode;
+    modeButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.interaction === mode)));
+    $("scene-strength").disabled = mode === "view" || mode === "grab";
+    updateGestureHint();
+  }
+  modeButtons.forEach(button => button.addEventListener("click", () => setInteractionMode(button.dataset.interaction)));
+  window.addEventListener("keydown", event => {
+    if (event.repeat || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey
+      || event.target.closest?.("input, select, textarea, button, a, summary, [contenteditable]")) return;
+    const button = { Space: runButton, KeyR: resetButton, Period: stepButton }[event.code];
+    if (!button || button.disabled) return;
+    event.preventDefault();
+    button.click();
+  });
   $("ros-form").addEventListener("submit", event => {
     event.preventDefault();
     if (bridge.active) {
