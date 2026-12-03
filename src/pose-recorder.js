@@ -55,6 +55,7 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
       report("没有录到关节位置。请确认选定来源有有效数据。", true);
     }
     refreshControls();
+    onModeChanged();
   }
 
   function recordSample(state, now) {
@@ -73,19 +74,22 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
     if (frames.length === MAX_FRAMES || time >= MAX_SECONDS) endRecording();
   }
 
-  function beginRecording() {
-    if (blocking || playback || !canRecord(sourceSelect.value)) return;
-    const source = sourceSelect.value;
+  function beginRecording(readPart) {
+    const source = readPart ? "model" : sourceSelect.value;
+    if (blocking || playback || recording || !canRecord(source)) return;
+    if (readPart) sourceSelect.value = "model";
+    const read = readPart ?? readModel;
     const started = performance.now();
-    recording = { source, frames: [], names: [], first: null, timer: null };
-    if (source === "model") recordSample(readModel(), started);
+    recording = { source, part: Boolean(readPart), frames: [], names: [], first: null, timer: null };
+    if (source === "model") recordSample(read(), started);
     recording.timer = setInterval(() => {
       const now = performance.now();
       if (now - started >= MAX_SECONDS * 1000) return endRecording();
-      if (source === "model") recordSample(readModel(), now);
+      if (source === "model") recordSample(read(), now);
       report(`正在录制 ${source === "model" ? "当前模型" : "ROS 2 状态"}。已收集 ${recording?.frames.length ?? 0} 帧。`);
     }, 50);
     report(source === "ros" ? "等待 ROS 2 发送关节位置。" : "正在录制。操作关节或运行仿真以记录变化。");
+    onModeChanged();
     refreshControls();
   }
 
@@ -165,6 +169,10 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
 
   return {
     stopPlayback,
+    get recording() { return Boolean(recording); },
+    get recordingPart() { return Boolean(recording?.part); },
+    recordPart(read) { if (recording?.part) endRecording(); else beginRecording(read); },
+    stopPart() { if (recording?.part) endRecording(); },
     suspend() { stopPlayback(); endRecording(); },
     get playing() { return Boolean(playback); },
     acceptRos(state, time) { if (recording?.source === "ros") recordSample(state, time); },

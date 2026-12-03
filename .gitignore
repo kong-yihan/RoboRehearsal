@@ -5,3 +5,8 @@ dist-single/
 .npm-cache/
 /embodied-scene-deploy.zip
 /embodied-scene-single-file.zip
+/.impeccable/
+/.taste-skill/
+/.env
+/.env.*
+!/.env.example

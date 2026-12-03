@@ -59,20 +59,26 @@ function describeModel(mj, model) {
   return { bodies, joints, actuators, sensors };
 }
 
+export function loadModelFiles(mj, entry, files) {
+  const vfs = new mj.MjVFS();
+  try {
+    for (const [path, bytes] of files) vfs.addBuffer(path, bytes);
+    return mj.MjModel.mj_loadXML(entry, vfs);
+  } finally {
+    vfs.delete();
+  }
+}
+
 export function createRobotModel(mj, source) {
   let model;
   let data;
   try {
     if (typeof source === "string") {
       model = mj.MjModel.from_xml_string(source);
+    } else if (source.loadModel) {
+      model = source.loadModel(mj);
     } else {
-      const vfs = new mj.MjVFS();
-      try {
-        for (const [path, bytes] of source.files) vfs.addBuffer(path, bytes);
-        model = mj.MjModel.mj_loadXML(source.mainAlias, vfs);
-      } finally {
-        vfs.delete();
-      }
+      model = loadModelFiles(mj, source.mainAlias, source.files);
     }
     data = new mj.MjData(model);
     const keyframeName = source.resetKeyframe;

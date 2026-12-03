@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "decimation": 5,
+  "observations": [
+    {
+      "type": "last_action"
+    },
+    {
+      "type": "projected_gravity",
+      "body": "base"
+    }
+  ],
+  "action": {
+    "mode": "pd",
+    "names": [
+      "FL_hip",
+      "FL_thigh",
+      "FL_calf",
+      "FR_hip",
+      "FR_thigh",
+      "FR_calf",
+      "RL_hip",
+      "RL_thigh",
+      "RL_calf",
+      "RR_hip",
+      "RR_thigh",
+      "RR_calf"
+    ],
+    "offset": [
+      0,
+      0.9,
+      -1.8,
+      0,
+      0.9,
+      -1.8,
+      0,
+      0.9,
+      -1.8,
+      0,
+      0.9,
+      -1.8
+    ],
+    "kp": [
+      85,
+      120,
+      155,
+      85,
+      120,
+      155,
+      85,
+      120,
+      155,
+      85,
+      120,
+      155
+    ],
+    "kd": [
+      1.4,
+      1.7,
+      2.2,
+      1.4,
+      1.7,
+      2.2,
+      1.4,
+      1.7,
+      2.2,
+      1.4,
+      1.7,
+      2.2
+    ]
+  },
+  "output": "joint_offsets"
+}

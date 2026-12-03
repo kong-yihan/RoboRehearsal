@@ -1,8 +1,9 @@
 import { downloadFile } from "./download.js";
-import { compilePolicyConfig, makePolicyConfig } from "./policy-config.js";
+import { compilePolicyConfig, describePolicyCommands, makePolicyConfig } from "./policy-config.js";
 import stanceUrl from "./policies/go2-stance.onnx?url";
 import onnxLicense from "./policies/licenses/onnxruntime-MIT.txt?raw";
 
+const decimal = value => Number(value.toPrecision(5)).toString();
 const stanceJoints = ["FL", "FR", "RL", "RR"].flatMap(leg =>
   ["hip", "thigh", "calf"].map(part => `${leg}_${part}_joint`));
 const stanceConfig = {
@@ -19,6 +20,10 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
   const $ = id => document.getElementById(id);
   const editor = $("policy-mapping");
   const status = $("policy-status");
+  const commandGroup = $("policy-commands");
+  const commandFields = $("policy-command-fields");
+  const commandValues = new Map();
+  let commandSignature;
   $("onnx-license").href = `data:text/plain;charset=utf-8,${encodeURIComponent(onnxLicense)}`;
   const monitors = new Map();
   let session;
@@ -27,6 +32,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
   let previewing = false;
   let inferring = false;
   let latest;
+  let requireScenePreview = false;
   let lastDraw = -Infinity;
 
   function report(text, error = false) {
@@ -38,20 +44,82 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
     const available = canUseRobot();
     const busy = loading || previewing || inferring;
     const editable = !active && !busy;
-    $("policy-demo").disabled = !available || !editable;
+    const robot = available ? getRobot() : undefined;
+    const canUseStance = Boolean(robot && stanceJoints.every(name => robot.joints.some(joint => joint.named && joint.scalar && joint.name === name))
+      && stanceConfig.action.names.every(name => robot.actuators.some(actuator => actuator.named && actuator.name === name)));
+    $("policy-demo").disabled = !editable || !canUseStance;
+    $("policy-demo-hint").hidden = !robot || canUseStance;
     $("policy-file").disabled = !editable;
     $("policy-template").disabled = !available || !editable;
     $("policy-config-file").disabled = !editable;
     $("policy-config-save").disabled = !editor.value.trim();
     $("policy-preview").disabled = !available || !session || !editable;
-    $("policy-run").disabled = !active && (!available || !session || busy);
+    const needsPreview = requireScenePreview && !latest;
+    $("policy-run").disabled = !active && (!available || !session || busy || needsPreview);
+    $("policy-scene-hint").hidden = !session || !needsPreview;
     $("policy-run").textContent = active ? "停止策略" : "运行策略";
+    commandGroup.disabled = !available || !session || loading || previewing;
     editor.readOnly = !editable;
     $("policy-badge").textContent = active ? "控制中" : loading ? "加载中" : session ? "已导入" : "未加载";
   }
 
+  function refreshCommands(reset = false) {
+    let commands = [];
+    try {
+      const config = JSON.parse(editor.value);
+      if (Array.isArray(config?.observations)) {
+        const usedNames = new Set();
+        for (const term of config.observations) {
+          if (term?.type === "command" && Array.isArray(term.names)) {
+            for (const name of term.names) usedNames.add(name);
+          }
+        }
+        commands = describePolicyCommands(config).filter(command => usedNames.has(command.name));
+      }
+    } catch {
+      // While the JSON is incomplete, leave validation feedback to the preview action.
+    }
+    const signature = JSON.stringify(commands);
+    if (!reset && signature === commandSignature) return;
+    commandSignature = signature;
+    commandValues.clear();
+    commandFields.replaceChildren(...commands.map(({ name, label, min, max, value, step }) => {
+      const field = document.createElement("label");
+      field.className = "range-label policy-command";
+      const title = document.createElement("span");
+      title.textContent = label || name;
+      const readout = document.createElement("span");
+      readout.className = "policy-command-value";
+      readout.setAttribute("aria-hidden", "true");
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = min;
+      slider.max = max;
+      slider.step = step;
+      slider.value = value;
+      if (slider.valueAsNumber !== value) {
+        // Preserve valid mapping defaults that do not lie on a slider step.
+        slider.step = "any";
+        slider.value = value;
+      }
+      function updateValue() {
+        const current = slider.valueAsNumber;
+        const displayed = decimal(current);
+        commandValues.set(name, current);
+        readout.textContent = displayed;
+        slider.setAttribute("aria-valuetext", displayed);
+      }
+      slider.addEventListener("input", updateValue);
+      updateValue();
+      field.append(title, readout, slider);
+      return field;
+    }));
+    commandGroup.hidden = commands.length === 0;
+  }
+
   function setEditor(config) {
     editor.value = JSON.stringify(config, null, 2);
+    refreshCommands(true);
     latest = undefined;
     draw();
   }
@@ -73,7 +141,6 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
       monitor = { labels, cells };
       monitors.set(target, monitor);
     }
-    const decimal = value => Number(value.toPrecision(5)).toString();
     monitor.cells.forEach((cell, index) => {
       const action = decimal(values[index]);
       const value = controls ? action + " → " + decimal(controls[index]) : action;
@@ -97,7 +164,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
     $("policy-rate").textContent = `${(1 / (mapping.decimation * robot.timestep)).toFixed(1)} Hz`;
     $("policy-latency").textContent = `${latency.toFixed(2)} ms`;
     $("policy-monitor").hidden = false;
-    if (!$("policy-panel").open) return;
+    if ($("policy-panel").hidden) return;
     list($("policy-observations"), mapping.inputLabels, observation);
     list($("policy-actions"), mapping.actionLabels, action, controls);
   }
@@ -118,8 +185,10 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
       latest = undefined;
       draw();
       report("ONNX 已导入。可以检验映射并试算一次。");
+      return true;
     } catch (error) {
       report(`导入失败。${error.message || String(error)}`, true);
+      return false;
     } finally {
       loading = false;
       refreshControls();
@@ -137,7 +206,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
 
   async function infer(run) {
     const { mapping, robot, previous, binding } = run;
-    const observation = mapping.observe(robot.data, previous);
+    const observation = mapping.observe(robot.data, previous, commandValues);
     const started = performance.now();
     const action = await session.run(binding, observation);
     return { mapping, robot, binding, observation, action, latency: performance.now() - started };
@@ -162,6 +231,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
 
   function toggle() {
     if (active) { pausePhysics(); report("已停止策略，执行器已恢复到启用前的值。"); return; }
+    if (requireScenePreview && !latest) return;
     try {
       const run = bind(getRobot());
       pausePhysics();
@@ -207,17 +277,29 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
     refreshControls();
   });
   $("policy-config-save").addEventListener("click", () => downloadFile("policy-mapping.json", editor.value, "application/json"));
-  editor.addEventListener("input", () => { latest = undefined; draw(); refreshControls(); });
+  editor.addEventListener("input", () => {
+    refreshCommands();
+    latest = undefined;
+    draw();
+    refreshControls();
+  });
   $("policy-preview").addEventListener("click", preview);
   $("policy-run").addEventListener("click", toggle);
-  $("policy-panel").addEventListener("toggle", draw);
+  $("policy-panel").addEventListener("dockshow", draw);
 
   return {
     get active() { return Boolean(active); },
+    get busy() { return loading || previewing || inferring; },
+    loadArtifact(bytes, name, config) { return load(() => bytes, name, config); },
     get decimation() { return active?.mapping.decimation; },
     refreshControls,
     manages(id) { return active?.mapping.actionIds.includes(id); },
-    modelChanged() { latest = undefined; draw(); },
+    modelChanged({ sceneChange, sameScene }) {
+      requireScenePreview = sceneChange || (sameScene && requireScenePreview);
+      latest = undefined;
+      draw();
+      if (session && requireScenePreview) report("");
+    },
     stop() {
       if (!active) return;
       const { robot, mapping, original } = active;

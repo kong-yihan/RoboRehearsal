@@ -45,13 +45,16 @@ export function createScenePointer({ canvas, camera, controls, scene, hitTest, o
 
   function cancel(redraw = true) {
     if (!press) return;
-    const { id, capture, local, effect } = press;
+    const { id, capture, touch, oneTouchAction, local, effect } = press;
     press = undefined;
     arrow.visible = false;
     if (capture) {
-      controls.enabled = true;
       canvas.classList.remove("is-grabbing");
-      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      if (touch) controls.touches.ONE = oneTouchAction;
+      else {
+        controls.enabled = true;
+        if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+      }
     }
     if (local) {
       effect.clear();
@@ -70,11 +73,18 @@ export function createScenePointer({ canvas, camera, controls, scene, hitTest, o
     const effect = interaction?.effect();
     const capture = mode === "grab" ? effect?.canGrab(body) : mode === "pull" && effect?.canMove(body);
     const inward = hit?.face?.normal.clone().transformDirection(hit.object.matrixWorld).negate() || raycaster.ray.direction.clone();
-    press = { id: event.pointerId, x: event.clientX, y: event.clientY, mode, body, hit, effect, capture, inward, moved: false };
+    const touch = event.pointerType === "touch";
+    press = { id: event.pointerId, x: event.clientX, y: event.clientY, mode, body, hit, effect, capture, inward, touch, moved: false };
     if (capture) {
       plane.setFromNormalAndCoplanarPoint(camera.getWorldDirection(direction), hit.point);
-      canvas.setPointerCapture(event.pointerId);
-      controls.enabled = false;
+      if (touch) {
+        // OrbitControls still tracks this touch, so a second finger can start a pinch at its current position.
+        press.oneTouchAction = controls.touches.ONE;
+        controls.touches.ONE = null;
+      } else {
+        canvas.setPointerCapture(event.pointerId);
+        controls.enabled = false;
+      }
       canvas.classList.add("is-grabbing");
     }
   }, { capture: true });

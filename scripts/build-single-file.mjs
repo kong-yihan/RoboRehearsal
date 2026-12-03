@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 const distDir = resolve('dist-single', '.bundle');
@@ -31,4 +31,5 @@ if (/src="\.\/assets\/|href="\.\/assets\//.test(inlined)) {
 
 mkdirSync(outDir, { recursive: true });
 writeFileSync(resolve(outDir, 'index.html'), inlined);
+copyFileSync(resolve(distDir, 'user-guide.html'), resolve(outDir, 'user-guide.html'));
 console.log(`Wrote dist-single/index.html (${(inlined.length / 1024).toFixed(1)} kB inlined)`);

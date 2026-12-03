@@ -1,33 +1,77 @@
-const links = [...document.querySelectorAll(".studio-rail a")];
+import { initDebugDrawer } from "./debug-drawer.js";
 
-function navigate(link, moveFocus) {
-  const target = document.getElementById(link.hash.slice(1));
+const links = [...document.querySelectorAll(".studio-rail a")];
+const importDialog = document.getElementById("import-panel");
+const importTrigger = document.getElementById("model-import-toggle");
+const importHash = `#${importDialog.id}`;
+let drawer;
+let importOpener = importTrigger;
+let restoreImportFocus = false;
+
+function showSection(id, { moveFocus = false, scroll = true, opener = importTrigger } = {}) {
+  const target = document.getElementById(id);
   if (!target) return;
-  for (const item of links) {
-    if (item === link) item.setAttribute("aria-current", "location");
-    else item.removeAttribute("aria-current");
+
+  const activeHash = `#${id}`;
+  for (const link of links) {
+    if (link.hash === activeHash) link.setAttribute("aria-current", "location");
+    else link.removeAttribute("aria-current");
   }
-  if (target instanceof HTMLDetailsElement) target.open = true;
-  target.scrollIntoView({ block: "start" });
-  if (moveFocus) (target.querySelector(":scope > summary") || target).focus({ preventScroll: true });
+
+  if (target === importDialog) {
+    if (!importDialog.open) {
+      importOpener = opener;
+      importDialog.showModal();
+    }
+    if (moveFocus) document.getElementById("import-title").focus({ preventScroll: true });
+    return target;
+  }
+  if (importDialog.open) {
+    restoreImportFocus = !moveFocus;
+    importDialog.close();
+  }
+  drawer?.openPanel(id);
+  if (scroll) (target.closest("#debug-dock") ?? target).scrollIntoView({ block: "start" });
+  if (moveFocus) {
+    restoreImportFocus = false;
+    target.focus({ preventScroll: true });
+  } else if (restoreImportFocus) {
+    restoreImportFocus = false;
+    importOpener.focus({ preventScroll: true });
+  }
+  return target;
+}
+
+export function navigateToStudioSection(id, { moveFocus = true, scroll = true, opener } = {}) {
+  if (!document.getElementById(id)) return;
+  const hash = `#${id}`;
+  if (location.hash !== hash) history.pushState({ studioImport: hash === importHash }, "", hash);
+  return showSection(id, { moveFocus, scroll, opener });
 }
 
 export function initStudioNavigation() {
+  drawer = initDebugDrawer(navigateToStudioSection);
   for (const link of links) {
     link.addEventListener("click", event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      if (location.hash !== link.hash) history.pushState(null, "", link.hash);
-      navigate(link, true);
+      navigateToStudioSection(link.hash.slice(1), { opener: link });
     });
   }
-  function restore() {
-    const link = links.find(item => item.hash === location.hash);
-    if (link) navigate(link, false);
-    else if (!location.hash) {
-      links.forEach(item => item.removeAttribute("aria-current"));
-      links[0].setAttribute("aria-current", "location");
+  importTrigger.addEventListener("click", () => navigateToStudioSection(importDialog.id));
+  importDialog.addEventListener("close", () => {
+    if (importDialog.open || location.hash !== importHash) return;
+    restoreImportFocus = true;
+    if (history.state?.studioImport) history.back();
+    else {
+      history.replaceState(null, "", "#robot-page");
+      restore();
     }
+  });
+
+  function restore() {
+    const id = location.hash.slice(1);
+    showSection(document.getElementById(id) ? id : "robot-page", { scroll: Boolean(id) });
   }
   window.addEventListener("hashchange", restore);
   restore();

@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "train": "node scripts/training-server.mjs",
     "build": "vite build --base=./",
     "build:single": "vite build --base=./ --mode single --outDir dist-single/.bundle && node scripts/build-single-file.mjs",
     "preview": "vite preview"

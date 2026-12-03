@@ -1,83 +1,74 @@
 # 机演工坊 · RoboRehearsal
 
-机演工坊是一个基于 Three.js 的浏览器机器人工作台。内置宇树 Go2 和桌面机械臂，可用来观察关节、执行器和物理步进。
+在浏览器里加载机器人、检查关节、运行物理仿真和调试 ONNX 策略。MuJoCo WASM 负责物理计算，Three.js 渲染场景，ONNX Runtime Web 执行策略推理。
 
-[中文图文使用手册](public/user-guide.html)可直接用浏览器打开，包含机械臂操作练习、策略调试和 ROS 2 联调步骤。
+[中文图文使用手册](public/user-guide.html)
 
-## 启动
+## 本地启动与构建
+
+使用 Node.js 22.12 或更高版本，以及支持 WebGL 2 的浏览器。
 
 ```sh
 npm ci
 npm run dev
 ```
 
-用支持 WebGL 2 的浏览器打开终端显示的地址。`npm run build` 生成部署到静态服务器的 `dist/`。`npm run build:single` 生成包含 MuJoCo WASM 的 `dist-single/index.html`，可以直接在浏览器打开。
+用浏览器打开终端显示的本地地址。公开工作台默认加载桌面机械臂。可以暂停仿真调节关节，再用「单步」或「运行」观察结果。
 
-## 模型导入与调试
+| 命令 | 用途 |
+| --- | --- |
+| `npm run build` | 构建公开网页版。部署 `dist/` 的全部内容，保留子目录结构。 |
+| `npm run preview` | 在本机预览 `dist/` 中的生产构建。 |
+| `npm run build:single` | 生成可直接用浏览器打开的 `dist-single/index.html`。图文手册 `user-guide.html` 随构建生成，与工作台放在同一目录。 |
+| `npm run train` | 启动本地实验版，提供 Go2 步态参数搜索、ROS 2 联调和语音指令。 |
 
-- 在三维视图点击部件，或在「刚体树」选择名称，可以高亮部件并定位控制它的关节。点「聚焦部件」可沿当前视线放大，点「重置视角」可返回全景。
-- 首页加载宇树 Go2，从模型的 `home` 关键帧开始。复位会回到同一个姿态。四条腿各有三个旋转关节，可以逐一调节。手动运行时，电机滑块控制力矩。可以在「策略」中加载平地站姿示例。
-- 在「内置模型」中可切换到三关节桌面机械臂。暂停时拖动关节滑块检查姿态，运行时调整执行器控制值。选中关节时显示关节轴，碰撞几何可单独高亮。
-- 支持 MJCF (`.xml`) 和普通 URDF (`.urdf`)。选择文件夹可以保留网格资源、MJCF include 和 `package://` 引用所需的目录结构。多入口工程可以手动选入口。Xacro 需先展开为 URDF。
-- MuJoCo WASM 负责物理求解。Three.js 预览支持常见基本形状和网格，使用基础材质色。需要贴图或特殊几何的模型可以用 MuJoCo 原生查看器确认材质与外观。
-- 关节滑块支持旋转和移动关节。球形与自由关节随物理更新。旋转量使用弧度，移动量使用米。执行器控件的单位由模型中的执行器类型决定。
+## 模型与场景
 
-内置 Go2 来自 [MuJoCo Menagerie 的 Unitree Go2 模型](https://github.com/google-deepmind/mujoco_menagerie/tree/79a68d43c43bf2a2b281495be4c0fe7759506db2/unitree_go2)，采用 [BSD-3-Clause 许可](src/models/unitree-go2/LICENSE)。项目对 OBJ 网格做了无损 gzip 压缩，XML 与上游一致。
+从顶部的「内置模型」选择模型并点击「加载」。场景从模型名称旁边的按钮选择。
 
-## 编辑模型与回放姿态
+| 内置模型 | 可尝试的操作 |
+| --- | --- |
+| 桌面机械臂 | 调整底座、肩部和肘部关节，或给位置执行器设定目标。 |
+| 宇树 Go2 | 调节四条腿的关节，试算平地站姿策略。切到「道具交互」后可抓取方块和球。 |
+| 宇树 G1 | 查看 29 个可控关节并调节姿态。「复位」恢复 `stand` 关键帧。 |
+| 倒立摆 | 改变滑台位置、摆杆角度和小车推力，观察耦合运动。 |
 
-打开「模型源码」可以编辑入口及关联的 XML。对于 Go2，选择 go2.xml 可以修改关节或执行器配置。点击「应用修改」后，MuJoCo 会编译新的描述。编译失败时可以继续操作原模型，并在编辑器里修正草稿。「下载当前文件」会保存选中的 XML，网格资源沿用原工程目录。
+点选三维部件会显示关联关节，右侧列表把绿色高亮行滚到顶部。也可以通过刚体树查看层级，或隔离部件来缩小检查范围。切换 Go2 场景会复位并暂停仿真。策略可以在新场景重新试算后运行。
 
-在关节面板输入名称可以筛选关节和执行器。数值框支持直接输入，按 Tab 提交。0.25×、0.5×、1×、2× 倍速适用于连续运行。单步始终推进模型规定的一个物理步长。
+「导入模型」支持 MJCF 和普通 URDF。模型使用 `include`、`package://` 或独立网格时，选择包含完整目录结构的文件夹。Xacro 文件需要先展开成 URDF。进入「源码」可以编辑或下载 XML。编译失败时，工作台保留当前可用的模型。
 
-在「姿态录制与回放」选择当前模型，点击「开始录制」，再调整关节或运行仿真。停止后可以播放、拖动时间轴或导出 JSON。录制保存具名旋转和移动关节的位置，单次最长 60 秒。回放按名称匹配当前模型的关节，在相邻帧之间做线性插值。ROS 2 连接后也可以录制订阅话题，回放操作只作用于浏览器模型。
+「录制」保存具名旋转关节和移动关节的位置，单次最长 60 秒。录制可拖动时间轴预览、回放或导出 JSON，下次通过同一面板导入。
 
-## ONNX 策略调试
+## ONNX 策略
 
-选择侧栏「策略」，点击「加载 Go2 站姿示例」，再用「检验并试算」查看观测向量、原始动作和实际执行器控制值。试算不会推进仿真。将 Go2 复位后点击「运行策略」，MuJoCo 会按配置的物理步数更新动作。停止策略会暂停物理仿真并恢复启用前的执行器控制值。内置示例为 Go2 平地站姿反馈控制，可以用 `node scripts/build-go2-policy.mjs` 重建其 ONNX 文件。
+加载宇树 Go2 后，在「策略」中选择「加载 Go2 站姿示例」并点击「检验并试算」。面板会显示观测向量、策略动作和转换后的执行器控制值。试算只做一次推理，仿真时间保持原值。点击「运行策略」后，策略随物理仿真持续推理。
 
-导入自己的 `.onnx` 后，可以从当前模型生成映射，也可以导入映射 JSON。请按训练时的顺序、基准和缩放设置观测与动作。支持一个 `float32` 观测输入，形状为 `[N]` 或 `[1,N]`。动作输出采用相同的形状约定，模型有多个输出时用 `output` 指定其中一个。下例将桌面机械臂的肩关节位置和速度送入策略，并把单个输出映射到肩部位置执行器。
+也可以导入自己的 `.onnx` 和映射 JSON。映射应与策略训练时使用的观测顺序、动作顺序、基准和缩放一致。策略使用一个 `float32` 观测输入和选定的动作输出，张量形状为 `[N]` 或 `[1,N]`。`decimation` 表示两次推理之间的仿真步数。动作可直接写入控制值，或通过 PD 将关节目标转换成直驱电机的控制值。
+
+示例映射将机械臂肩关节的位置和速度作为输入，把一个输出写入肩部位置执行器。
 
 ```json
 {
   "version": 1,
   "decimation": 5,
   "observations": [
-    {"type": "joint_position", "names": ["shoulder"]},
-    {"type": "joint_velocity", "names": ["shoulder"]}
+    { "type": "joint_position", "names": ["shoulder"] },
+    { "type": "joint_velocity", "names": ["shoulder"] }
   ],
-  "action": {"mode": "ctrl", "names": ["shoulder_target"]}
+  "action": { "mode": "ctrl", "names": ["shoulder_target"] }
 }
 ```
 
-- `decimation` 是每次推理之间的 MuJoCo 步数。控制频率为 `1 / (timestep × decimation)`，界面按仿真时间显示。
-- 观测项支持 `joint_position`、`joint_velocity`、`sensor`（用 `name` 指定传感器）、`projected_gravity`（用 `body` 指定刚体）、`last_action` 和 `constant`（用 `values` 指定常量数组）。按顺序拼接，计算为 `(原值 - offset) × scale`。
-- 动作先按可选的 `clip` 限制原始输出，再进行 `原值 × scale + offset`。`ctrl` 写入执行器控制值。`pd` 将转换结果用作关节目标位置，需要直驱电机以及 `kp`、`kd`。执行器定义了控制范围时会在写入前限幅。
-- 参考 [mjswan 的策略配置与控制循环](https://github.com/ttktjmt/mjswan/tree/main)。浏览器推理使用 [ONNX Runtime Web](src/policies/licenses/onnxruntime-MIT.txt)，离线单文件包含推理引擎。
+## 本地实验版
 
-## ROS 2 联调
+`npm run train` 启动一个监听 `127.0.0.1` 的工作台。Go2 参数搜索使用原版平地场景，按照前进距离、侧偏和跌倒情况评估候选策略。完成后可下载 ONNX 和映射 JSON。任务结果保存在服务进程中，关闭前请下载需要的文件。
 
-在已安装 ROS 2 和 `rosbridge_server` 的环境中启动 rosbridge。
+ROS 2 面板通过本地或实验室网络中的 rosbridge 收发 `JointState`。默认订阅 `/joint_states`，手动发布到 `/rehearsal/joint_states`。使用公开版时只部署静态产物。操作步骤见 [ROS 2 联调手册](public/user-guide.html#ros)。
 
-```sh
-ros2 launch rosbridge_server rosbridge_websocket_launch.xml
-```
+## 资源与许可
 
-在工作台打开「ROS 2 联调」，填写浏览器能访问的 rosbridge 地址。接收端默认为 `/joint_states`，发送端默认为 `/rehearsal/joint_states`，消息类型为 `sensor_msgs/msg/JointState`。选择内置桌面机械臂后，可以用以下命令发送一组关节位置。
+Go2 和 G1 模型来自 MuJoCo Menagerie 的固定版本。仓库保存其 XML 与无损 gzip 网格，网页版在首次选择模型时加载网格。离线版内嵌这些资源。
 
-```sh
-ros2 topic pub --rate 2 /joint_states sensor_msgs/msg/JointState \
-  '{name: [base_yaw, shoulder, elbow], position: [0.6, 0.2, -0.4]}'
-```
-
-联调面板会显示消息数、接收频率、关节匹配数和最近接收时间。勾选「跟随接收姿态」后，工作台按关节名更新仿真姿态。点击「发布当前姿态」可发送页面上的关节状态，再通过以下命令查看。
-
-```sh
-ros2 topic echo /rehearsal/joint_states
-```
-
-通过 HTTPS 访问工作台时，浏览器通常要求通过 `wss://` 连接 rosbridge。
-
-## 中文语音导览
-
-打开「语音导览」可阅读或收听分步讲解。点击「执行演示」可以标出关节轴、推进一个物理步，或打开当前步骤使用的工具。教学指令支持「下一步」「上一步」「重复讲解」「执行演示」「单步」「运行」「暂停」和「复位」。可以直接输入指令，也可以在支持中文语音识别的浏览器中点击「语音指令」并授权麦克风。识别取决于浏览器提供的服务。
+- [Go2 上游模型](https://github.com/google-deepmind/mujoco_menagerie/tree/79a68d43c43bf2a2b281495be4c0fe7759506db2/unitree_go2) · [Go2 模型许可](src/models/unitree-go2/LICENSE)
+- [G1 上游模型](https://github.com/google-deepmind/mujoco_menagerie/tree/79a68d43c43bf2a2b281495be4c0fe7759506db2/unitree_g1) · [G1 模型许可](src/models/unitree-g1/LICENSE)
+- [ONNX Runtime 许可](src/policies/licenses/onnxruntime-MIT.txt) · [项目许可](LICENSE)

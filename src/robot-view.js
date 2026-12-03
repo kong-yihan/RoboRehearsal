@@ -34,6 +34,8 @@ function createVisual(robot, collisionGroup) {
   // MuJoCo uses +Z up. The outer Workbench scene uses Three.js +Y up.
   group.rotation.x = -Math.PI / 2;
   const collisionMaterial = new THREE.MeshBasicMaterial({ color: 0xf59f58, wireframe: true, depthTest: false, transparent: true, opacity: 0.62 });
+  const floorTint = new THREE.Color(0x263237);
+  const groundShadow = new THREE.ShadowMaterial({ color: 0x080c16, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   const meshes = [];
   const pickable = [];
   const meshGeometries = new Map();
@@ -51,7 +53,7 @@ function createVisual(robot, collisionGroup) {
     const [r, g, b, alpha] = rgba.subarray(colorIndex, colorIndex + 4);
     const color = new THREE.Color(r, g, b);
     const material = isPlane ? new THREE.MeshBasicMaterial({
-      color, side: THREE.FrontSide, transparent: alpha < 1, opacity: alpha,
+      color: color.multiply(floorTint), side: THREE.FrontSide, transparent: alpha < 1, opacity: alpha,
     }) : new THREE.MeshStandardMaterial({
       color, roughness: 0.62, transparent: alpha < 1, opacity: alpha,
     });
@@ -59,6 +61,12 @@ function createVisual(robot, collisionGroup) {
     const collides = !isPlane && Boolean(model.geom_contype[index] || model.geom_conaffinity[index]);
     const collisionOnly = collides && model.geom_group[index] === collisionGroup;
     mesh.visible = alpha > 0 && !collisionOnly;
+    mesh.castShadow = mesh.visible && !isPlane;
+    if (isPlane && mesh.visible) {
+      const receiver = new THREE.Mesh(geometry, groundShadow);
+      receiver.receiveShadow = true;
+      mesh.add(receiver);
+    }
     let overlay;
     if (collides) {
       overlay = new THREE.Mesh(geometry, collisionMaterial);
@@ -73,7 +81,7 @@ function createVisual(robot, collisionGroup) {
       overlay.userData.body = body;
       pickable.push(overlay);
     }
-    meshes.push({ index, body, mesh, overlay, isPlane });
+    meshes.push({ index, body, mesh, overlay, isPlane, shown: mesh.visible });
     group.add(mesh);
   }
   const arrow = new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(), 0.4, 0xf59f58);
@@ -82,22 +90,25 @@ function createVisual(robot, collisionGroup) {
   const axis = new THREE.Vector3();
   let selectedJoint;
   let showCollisions = false;
+  let isolated;
   let axisLength = 0.4;
 
   function update() {
     const positions = data.geom_xpos;
     const quaternions = data.geom_xquat;
-    for (const { index, mesh, overlay } of meshes) {
+    for (const { index, body, mesh, overlay, isPlane, shown } of meshes) {
+      const visible = !isolated || isolated.has(body) || (body === 0 && isPlane);
+      mesh.visible = shown && visible;
       mesh.position.fromArray(positions, 3 * index);
       const offset = 4 * index;
       mesh.quaternion.set(quaternions[offset + 1], quaternions[offset + 2], quaternions[offset + 3], quaternions[offset]);
       if (overlay) {
         overlay.position.copy(mesh.position);
         overlay.quaternion.copy(mesh.quaternion);
-        overlay.visible = showCollisions;
+        overlay.visible = showCollisions && visible;
       }
     }
-    arrow.visible = Boolean(selectedJoint?.scalar);
+    arrow.visible = Boolean(selectedJoint?.scalar && (!isolated || isolated.has(selectedJoint.body)));
     if (arrow.visible) {
       arrow.position.fromArray(data.xanchor, 3 * selectedJoint.id);
       arrow.setDirection(axis.fromArray(data.xaxis, 3 * selectedJoint.id).normalize());
@@ -110,36 +121,46 @@ function createVisual(robot, collisionGroup) {
     select(bodyId, joint) {
       selectedJoint = joint;
       for (const { body, mesh, isPlane } of meshes) {
-        if (!isPlane) mesh.material.emissive.setHex(body === bodyId ? 0x187254 : 0);
+        if (!isPlane) mesh.material.emissive.setHex(body === bodyId ? 0x4c651d : 0);
       }
     },
     pick(raycaster) {
       return raycaster.intersectObjects(pickable.filter(object => object.visible), false)[0];
     },
     collisions(enabled) { showCollisions = enabled; },
+    isolate(bodies) { isolated = bodies; },
     bounds(bodyId = null) {
       group.updateMatrixWorld(true);
       const bounds = new THREE.Box3();
-      const meshBounds = new THREE.Box3();
+      const corners = [];
       for (const { body, mesh, overlay, isPlane } of meshes) {
         if (isPlane || (bodyId !== null && body !== bodyId)) continue;
-        if (mesh.visible || (bodyId !== null && overlay?.visible)) bounds.union(meshBounds.setFromObject(mesh));
+        if (!mesh.visible && !(bodyId !== null && overlay?.visible)) continue;
+        const geometry = mesh.geometry;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        const { min, max } = geometry.boundingBox;
+        for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) {
+          const point = new THREE.Vector3(x, y, z).applyMatrix4(mesh.matrixWorld);
+          bounds.expandByPoint(point);
+          corners.push(point);
+        }
       }
       if (bodyId !== null) {
         if (bounds.isEmpty()) {
           const origin = new THREE.Vector3().fromArray(data.xpos, 3 * bodyId);
           bounds.expandByPoint(group.localToWorld(origin)).expandByScalar(axisLength * 0.25);
         }
-        return bounds;
+        return { bounds, corners };
       }
       if (bounds.isEmpty()) bounds.set(new THREE.Vector3(-0.5, 0, -0.5), new THREE.Vector3(0.5, 1, 0.5));
       axisLength = Math.max(bounds.getSize(new THREE.Vector3()).length() * 0.18, 0.05);
-      return bounds;
+      return { bounds, corners };
     },
     dispose() {
       for (const geometry of new Set(meshes.map(({ mesh }) => mesh.geometry))) geometry.dispose();
       for (const { mesh } of meshes) mesh.material.dispose();
       collisionMaterial.dispose();
+      groundShadow.dispose();
       arrow.dispose();
     },
   };
@@ -147,8 +168,10 @@ function createVisual(robot, collisionGroup) {
 
 export function createRobotView(viewport, onPick, interaction) {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xe5eaf2);
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.domElement.setAttribute("role", "img");
   renderer.domElement.setAttribute("aria-label", "可旋转和缩放的机器人三维模型");
   viewport.append(renderer.domElement);
@@ -156,14 +179,20 @@ export function createRobotView(viewport, onPick, interaction) {
   camera.position.set(3.2, 2.5, 4.1);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.y = 0.75;
-  const grid = new THREE.GridHelper(40, 80, 0x7787a0, 0xaab7cb);
+  const grid = new THREE.GridHelper(40, 40, 0x788e72, 0x52666b);
   grid.material.depthWrite = false;
   grid.material.transparent = true;
-  grid.material.opacity = 0.58;
+  grid.material.opacity = 0.48;
   const key = new THREE.DirectionalLight(0xfff7e8, 2);
-  key.position.set(4, 7, 3);
+  const lightDirection = new THREE.Vector3(3, 6, 2).normalize();
+  key.position.copy(lightDirection);
+  key.castShadow = true;
+  key.shadow.mapSize.set(512, 512);
+  key.shadow.bias = -0.0004;
+  scene.add(key.target);
   scene.add(grid, new THREE.HemisphereLight(0xf4fbff, 0x879083, 1.9), key);
   let visual;
+  let autoFrame = null;
   let robotModel;
   let followBody = null;
   let trackedPosition;
@@ -176,14 +205,31 @@ export function createRobotView(viewport, onPick, interaction) {
     renderer.render(scene, camera);
   }
 
-  function frameBounds(bounds, direction, wholeModel) {
+  function frameBounds({ bounds, corners }, direction, wholeModel) {
     const center = bounds.getCenter(new THREE.Vector3());
     const radius = Math.max(bounds.getSize(new THREE.Vector3()).length() / 2, wholeModel ? 0.06 : 0.01);
-    const distance = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.12 / Math.min(camera.aspect, 1);
+    // Fit the visible parts in perspective, including their depth along the view direction.
+    const right = new THREE.Vector3().crossVectors(camera.up, direction).normalize();
+    const up = new THREE.Vector3().crossVectors(direction, right);
+    const tangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+    const corner = new THREE.Vector3();
+    let distance = corners.length ? radius * 0.25 : radius * 1.2 / (Math.min(1, camera.aspect) * tangent);
+    for (const point of corners) {
+      corner.subVectors(point, center);
+      const framing = Math.max(Math.abs(corner.dot(right)) / camera.aspect, Math.abs(corner.dot(up)));
+      distance = Math.max(distance, corner.dot(direction) + framing * (wholeModel ? 1.16 : 1.24) / tangent);
+    }
     if (wholeModel) {
       grid.scale.setScalar(radius * 7 / 40);
       grid.position.y = radius * 0.012;
       controls.maxDistance = distance * 8;
+      key.target.position.copy(center);
+      key.position.copy(center).addScaledVector(lightDirection, radius * 4);
+      const half = radius * 1.4;
+      Object.assign(key.shadow.camera, { left: -half, right: half, top: half, bottom: -half, near: radius * 0.1, far: radius * 9 });
+      key.shadow.camera.updateProjectionMatrix();
+      key.shadow.normalBias = radius * 0.002;
+      renderer.shadowMap.needsUpdate = true;
     }
     controls.target.copy(center);
     camera.position.copy(center).addScaledVector(direction, distance);
@@ -197,6 +243,7 @@ export function createRobotView(viewport, onPick, interaction) {
 
   function fit(fromBelow = false) {
     if (!visual) return;
+    autoFrame = fromBelow ? "bottom" : "overview";
     const direction = fromBelow ? new THREE.Vector3(0, -1, 0.0001) : new THREE.Vector3(0.98, 0.64, 1.22);
     frameBounds(visual.bounds(), direction.normalize(), true);
   }
@@ -233,11 +280,13 @@ export function createRobotView(viewport, onPick, interaction) {
     camera.updateProjectionMatrix();
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height, false);
-    render();
+    if (visual && autoFrame) fit(autoFrame === "bottom");
+    else render();
   }).observe(viewport);
   const axes = [...viewport.querySelectorAll("[data-axis]")];
   function updateGizmo() {
     // Display the MuJoCo frame: its +Y maps to Three.js -Z and its +Z to Three.js +Y.
+    camera.updateMatrixWorld();
     const m = camera.matrixWorld.elements;
     const directions = [[m[0], -m[4]], [-m[2], m[6]], [m[1], -m[5]]];
     axes.forEach((axis, index) => {
@@ -248,6 +297,7 @@ export function createRobotView(viewport, onPick, interaction) {
       axis.firstElementChild.style.transform = "translate(50%, -50%) rotate(" + (-angle) + "rad)";
     });
   }
+  controls.addEventListener("start", () => { autoFrame = null; });
   controls.addEventListener("change", () => { updateGizmo(); render(); });
   updateGizmo();
 
@@ -269,15 +319,23 @@ export function createRobotView(viewport, onPick, interaction) {
       fit();
       return visual.skipped;
     },
-    update() { visual?.update(); track(); pointer.update(); render(); },
+    update() {
+      visual?.update();
+      track();
+      pointer.update();
+      renderer.shadowMap.needsUpdate = true;
+      render();
+    },
     cancelInteraction() { pointer.cancel(); },
     follow,
     select(bodyId, joint) { visual?.select(bodyId, joint); this.update(); },
     focusBody(bodyId) {
       if (!visual || bodyId == null) return;
+      autoFrame = null;
       const direction = new THREE.Vector3().subVectors(camera.position, controls.target).normalize();
       frameBounds(visual.bounds(bodyId), direction, false);
     },
+    isolate(bodies) { visual?.isolate(bodies); this.update(); fit(); },
     collisions(enabled) { visual?.collisions(enabled); this.update(); },
   };
 }
