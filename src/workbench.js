@@ -1,10 +1,19 @@
 import { createRobotView } from "./robot-view.js";
 import { createRobotModel, getEngine } from "./robot-model.js";
+import { physicsWasmUrl } from "./model-compilation.js";
 import { openModelFiles, prepareModelFiles } from "./model-files.js";
 import { createRosBridge } from "./ros-bridge.js";
 import { initModelEditor } from "./model-editor.js";
 import { initInspectorTabs } from "./inspector-tabs.js";
+import { initSensorPanel } from "./sensor-panel.js";
 import { initPoseRecorder } from "./pose-recorder.js";
+import { initJointTrace } from "./joint-trace.js";
+import { initSnapshotPanel } from "./snapshot-panel.js";
+import { initSceneParameters } from "./scene-parameters.js";
+import { initSceneLibrary } from "./scene-library.js";
+import { mergeLayer } from "./custom-scene.js";
+import { sameTerrain } from "./scene-physics.js";
+import { modelFingerprint } from "./experiment-presets.js";
 import { validJointState } from "./pose-clip.js";
 import { initPolicyPanel } from "./policy-panel.js";
 import { initTrainingPanel } from "./training-panel.js";
@@ -118,6 +127,7 @@ export function initWorkbench() {
   let current;
   let selection;
   let revision = 0;
+  let modelRequest;
   let jointRows = [];
   let selectedBody = null;
   let selectedJoint = null;
@@ -125,6 +135,8 @@ export function initWorkbench() {
   let isolatedBodies;
   let activePreset;
   let activeScene = "flat";
+  let activeSource, activeKey, activeLayer, savedTerrain;
+  const sceneName = () => activeLayer?.name ?? sceneLabels[activeScene];
   let stockTrainingScene = false;
   const partDemo = createJointDemo(() => refreshPose(), () => { refreshPose(); refreshControls(); });
   let interactionMode = "view";
@@ -145,15 +157,23 @@ export function initWorkbench() {
   const arrivalTimes = [];
   let nextRosFrame = 0;
   let speed = 1;
+  let followChosen = false;
   let lastInspectorUpdate = 0;
   const policy = initPolicyPanel({
     getRobot: () => current,
     canUseRobot: () => Boolean(current && !pending),
-    startPhysics: () => setRunning(true),
+    startPhysics: residual => {
+      if (residual && !followChosen && !$("scene-follow").checked) {
+        $("scene-follow").checked = true;
+        updateFollow();
+      }
+      setRunning(true);
+    },
     pausePhysics: () => setRunning(false),
   });
+  const monitor = initSensorPanel(view, () => refreshPose());
   const tabs = initInspectorTabs(() => refreshPose());
-  const canLoadTrainingPolicy = () => Boolean(current && stockTrainingScene && !pending && !policy.busy);
+  const canLoadTrainingPolicy = () => Boolean(current && stockTrainingScene && !current.customTerrain && !pending && !policy.busy);
   const training = __LAB_BUILD__ ? initTrainingPanel({ canLoad: canLoadTrainingPolicy,
     async loadPolicy(bytes, name, mapping) {
       if (!canLoadTrainingPolicy()) throw new Error("请加载未经修改的内置宇树 Go2 场景。");
@@ -164,6 +184,21 @@ export function initWorkbench() {
     },
   }) : undefined;
   const editor = initModelEditor(getSource => loadModel($("robot-name").textContent, getSource, { fromEditor: true }));
+  initSceneLibrary({
+    getTarget: () => !pending && activeSource ? { source: activeSource, title: $("robot-name").textContent,
+      scene: sceneLabels[activeScene], layer: activeLayer, hasTerrain: Boolean(current.customTerrain || savedTerrain) } : null,
+    closeMenu() { showSceneMenu(false); sceneToggle.focus(); },
+    openPackage: () => navigateToStudioSection('import-panel'),
+    async apply(layer, target) {
+      if (!target || pending || target.source !== activeSource || target.layer !== activeLayer) {
+        throw new Error('当前模型已切换，请重新打开场景。');
+      }
+      const source = await loadModel(target.title, () => target.source, {
+        key: activeKey, preset: activePreset, scene: activeScene, sceneChange: true, layer, layerChange: true,
+      });
+      if (!source) throw new Error('场景加载已取消。');
+    },
+  });
 
   const setReport = message => { $("ros-report").textContent = message; };
   const bridge = __LAB_BUILD__ ? createRosBridge({
@@ -213,9 +248,74 @@ export function initWorkbench() {
     readModel: () => current.readJointState(),
     matchNames,
     applyPose(state) { current.applyJointState(state); refreshPose(); },
-    preparePlayback() { partDemo.stop(); setRunning(false); if (follow) follow.checked = false; },
+    preparePlayback() {
+      partDemo.stop();
+      setRunning(false);
+      trace.finish("已开始姿态回放，录制已停止。");
+      if (follow) follow.checked = false;
+    },
     onModeChanged: refreshControls,
   });
+
+  const parameters = initSceneParameters({
+    getRobot: () => current,
+    blocked: snapshotBlockReason,
+    apply(terrain, strength) {
+      if (!sameTerrain(terrain, current.terrain)) {
+        view.cancelInteraction();
+        trace.comparison.invalidate();
+        current.setTerrain(terrain);
+        trace.finish("场景参数已修改，录制已停止。");
+        policy.modelChanged({ sceneChange: true });
+        refreshPose();
+      }
+      setStrength(strength);
+      showSceneMenu(false);
+      sceneToggle.focus();
+      refreshControls();
+    },
+  });
+  const presets = initSnapshotPanel({
+    isLoading: () => pending,
+    blocked: snapshotBlockReason,
+    capture: () => ({ ...current.captureState(), speed, strength: $("scene-strength").valueAsNumber,
+      comparison: trace.comparison.settings() }),
+    restore(item) {
+      view.cancelInteraction();
+      const previousTerrain = current.terrain;
+      trace.comparison.invalidate();
+      current.restoreState(item);
+      if (!sameTerrain(previousTerrain, current.terrain)) policy.modelChanged({ sceneChange: true });
+      trace.finish("已恢复快照，录制已停止。");
+      speed = item.speed;
+      $("robot-speed").value = String(speed);
+      setStrength(item.strength);
+      if (item.comparison) {
+        const joint = current.joints[item.comparison.joint];
+        if (isolatedBodies && !isolatedBodies.has(joint.body)) isolatePart(undefined);
+        inspectBody(joint.body, joint);
+      }
+      trace.comparison.restore(item.comparison);
+      parameters.fill();
+      refreshControls();
+      refreshPose();
+    },
+    onChange: () => trace.refresh(),
+  });
+  const trace = initJointTrace({
+    getSelection: () => current && selectedJoint?.scalar ? { robot: current, joint: selectedJoint } : undefined,
+    getPresets: () => presets.items,
+    comparisonBlockReason: snapshotBlockReason,
+    getBlockReason() {
+      if (pending || !current) return "等待模型加载完成。";
+      if (recorder.playing) return "请先停止姿态回放。";
+      if (partDemo.active) return "请先停止关节演示。";
+      if (follow?.checked) return "请先关闭「跟随接收姿态」。";
+      return "";
+    },
+    isRunning: () => running,
+  });
+  const sampleTraceStep = () => trace.sample();
 
   function refreshMetrics(now = performance.now()) {
     const recent = arrivalTimes.at(-1);
@@ -237,6 +337,16 @@ export function initWorkbench() {
     return matched;
   }
 
+  function snapshotBlockReason() {
+    if (pending || !current) return "等待模型加载完成。";
+    if (running) return "请先暂停仿真。";
+    if (recorder.playing) return "请先停止姿态回放。";
+    if (recorder.recording) return "请先停止姿态录制。";
+    if (partDemo.active) return "请先停止关节演示。";
+    if (follow?.checked) return "请先关闭「跟随接收姿态」。";
+    return "";
+  }
+
   function refreshControls() {
     const playing = recorder.playing;
     const demonstrating = partDemo.active;
@@ -248,19 +358,29 @@ export function initWorkbench() {
     runButton.disabled = !current || pending;
     stepButton.disabled = !current || pending || running || playing || demonstrating;
     resetButton.disabled = !current || pending;
+    presets.refresh();
+    trace.refresh();
     $("robot-fit").disabled = !current;
     $("robot-bottom").disabled = !current;
     $("robot-focus").disabled = pending || selectedBody == null;
     $("scene-follow").disabled = !current || pending;
-    sceneToggle.hidden = Boolean(current && !activePreset);
-    sceneToggle.disabled = !current;
-    $("scene-preset-name").textContent = sceneLabels[activeScene];
-    $("scene-preset-hint").hidden = activePreset !== "go2";
+    sceneToggle.disabled = !current || pending;
+    $("scene-preset-name").textContent = sceneName();
+    sceneToggle.title = sceneName();
+    $("scene-import").disabled = pending;
+    $("scene-import-label").textContent = activeLayer ? '编辑或导入' : '导入自创场景';
+    $("scene-remove").hidden = !activeLayer;
+    $("scene-remove").disabled = pending;
+    $("scene-layer-info").hidden = !activeLayer;
+    $("scene-layer-info").textContent = activeLayer
+      ? `${activeLayer.name} · ${activeLayer.count} 个几何体。移除后返回${sceneLabels[activeScene]}。` : '';
+    $("scene-variants").hidden = activePreset !== "go2";
+    parameters.refresh();
     for (const button of sceneOptions) {
       const scene = button.dataset.scene;
       button.hidden = scene === "props" && activePreset !== "go2";
       button.disabled = pending;
-      button.setAttribute("aria-pressed", String(activeScene === scene));
+      button.setAttribute("aria-pressed", String(!activeLayer && activeScene === scene));
     }
     const grabButton = modeButtons.find(button => button.dataset.interaction === "grab");
     grabButton.disabled = pending || !current?.perturbation.hasGrabTargets;
@@ -285,6 +405,7 @@ export function initWorkbench() {
     const { data } = current;
     sceneTime.textContent = `${format(data.time)} s`;
     sceneContacts.textContent = String(data.ncon);
+    monitor.update(current, isolatedBodies, updateInspector);
     if (updateInspector) {
       for (const { row, joint, setValue } of jointRows) {
         if (!row.hidden) setValue(data.qpos[joint.position]);
@@ -319,14 +440,14 @@ export function initWorkbench() {
             }
             const batch = Math.min(steps - completed, policyStepsLeft, MAX_STEPS_PER_BATCH);
             const before = robot.data.time;
-            robot.step(batch, policy.applyControl);
+            robot.step(batch, policy.applyControl, trace.active ? sampleTraceStep : undefined);
             if (!(robot.data.time > before)) throw new Error("物理状态无法推进。请复位模型并检查映射。");
             completed += batch;
             policyStepsLeft -= batch;
             if (performance.now() >= deadline) break;
           }
         } else {
-          robot.step(steps);
+          robot.step(steps, undefined, trace.active ? sampleTraceStep : undefined);
           completed = steps;
         }
         accumulator = Math.max(0, accumulator - completed * robot.timestep);
@@ -358,9 +479,11 @@ export function initWorkbench() {
       frame = requestAnimationFrame(tick);
     } else {
       cancelAnimationFrame(frame);
+      trace.sample(true);
       policy.stop();
       view.cancelInteraction();
       current?.perturbation.clear();
+      current?.forward();
       refreshPose();
     }
     refreshControls();
@@ -416,6 +539,7 @@ export function initWorkbench() {
       item.row.classList.toggle("is-selected", active);
       if (active) target = item;
     }
+    trace.refresh();
     if (!reveal || !target) return;
     tabs.revealJoint(target.row);
     target.setValue(current.data.qpos[joint.position]);
@@ -519,22 +643,11 @@ export function initWorkbench() {
       });
       control.row.dataset.body = joint.body;
       function selectJoint() {
-        if (selectedJoint === joint && selectedBody === joint.body) return false;
-        inspectBody(joint.body, joint);
-        return selectedJoint === joint;
+        if (selectedJoint !== joint || selectedBody !== joint.body) inspectBody(joint.body, joint);
       }
-      let alignAfterClick = false;
-      control.row.addEventListener("focusin", () => {
-        if (selectJoint()) tabs.alignJoint(control.row);
-      });
+      control.row.addEventListener("focusin", selectJoint);
       control.row.addEventListener("pointerdown", event => {
-        alignAfterClick = event.isPrimary && event.button === 0 && selectJoint();
-      });
-      control.row.addEventListener("pointercancel", () => { alignAfterClick = false; });
-      // Wait until the click finishes before moving the row under a dragged slider.
-      control.row.addEventListener("click", () => {
-        if (alignAfterClick && selectedJoint === joint) tabs.alignJoint(control.row);
-        alignAfterClick = false;
+        if (event.isPrimary && event.button === 0) selectJoint();
       });
       const group = jointGroups.get(joint.name.split("_")[0]) ?? jointsElement;
       group.append(control.row);
@@ -545,6 +658,10 @@ export function initWorkbench() {
       const control = rangeRow(`actuator-${actuator.id}`, actuator.name, "ctrl", actuator.min, actuator.max, value => {
         current.data.ctrl[actuator.id] = value;
         control.setValue(value);
+        if (!running) {
+          current.forward();
+          refreshPose();
+        }
       });
       control.row.dataset.body = actuator.joint?.body ?? -1;
       control.setValue(current.data.ctrl[actuator.id]);
@@ -575,10 +692,15 @@ export function initWorkbench() {
     refreshControls();
   }
 
-  async function loadModel(title, getSource, { key, preset, scene = "flat", fromEditor = false, sceneChange = false }) {
+  async function loadModel(title, getSource, { key, preset, scene = "flat", fromEditor = false, sceneChange = false,
+    layer = fromEditor ? activeLayer : null, layerChange = false }) {
     const request = ++revision;
+    modelRequest?.abort();
+    const controller = new AbortController();
+    modelRequest = controller;
+    const { signal } = controller;
     const documentScopes = preset === "go2" ? go2DocumentScopes : undefined;
-    const sameScene = fromEditor || (preset === "go2" && activePreset === preset && activeScene === scene);
+    const sameScene = fromEditor || (!activeLayer && preset === "go2" && activePreset === preset && activeScene === scene);
     sceneFeedback.textContent = "";
     showSceneMenu(false);
     partDemo.stop();
@@ -587,36 +709,58 @@ export function initWorkbench() {
     setRunning(false);
     refreshControls();
     loading.hidden = Boolean(current);
-    reportModel(`正在加载 ${sceneChange ? sceneLabels[scene] : title}…`);
+    reportModel(`正在加载 ${sceneChange ? layer?.name ?? sceneLabels[scene] : title}…`);
     let next;
     try {
       const edits = editor.appliedDocuments(key, documentScopes);
-      const [mj, source] = await Promise.all([getEngine(), getSource(edits)]);
+      const engine = getEngine({ locateFile: () => physicsWasmUrl });
+      const prepared = Promise.resolve(getSource(edits)).then(async source => {
+        signal.throwIfAborted();
+        // Keep the editor on the unmerged documents. A scene is applied exactly
+        // once, including when the robot's XML is subsequently recompiled.
+        const compiled = layer ? await mergeLayer(source, layer) : source;
+        signal.throwIfAborted();
+        const [load, fingerprint] = await Promise.all([
+          compiled.prepareModel?.(signal),
+          modelFingerprint(compiled, fromEditor ? activePreset : preset, layer ? 'custom' : fromEditor ? activeScene : scene).catch(() => null),
+        ]);
+        return { source, compiled, load, fingerprint };
+      });
+      const [mj, { source, compiled, load, fingerprint }] = await Promise.all([engine, prepared]);
       if (request !== revision) return;
-      next = createRobotModel(mj, source);
+      next = createRobotModel(mj, compiled, load);
+      if (layerChange && !layer && savedTerrain && next.terrainDefaults) next.setTerrain(savedTerrain);
       const skipped = view.show(next, source.collisionGroup);
       recorder.modelChanged();
+      trace.finish("模型或场景已切换，录制已停止。");
+      if (!layer) savedTerrain = undefined;
+      else if (!activeLayer && current?.customTerrain) savedTerrain = current.terrain;
       current?.dispose();
       current = next;
+      activeSource = source;
+      activeLayer = layer;
       if (!fromEditor) {
+        activeKey = key;
         activePreset = preset;
         activeScene = scene;
         if (sceneChange && follow) follow.checked = false;
       }
-      stockTrainingScene = preset === "go2" && scene === "flat" && !fromEditor && !edits;
+      stockTrainingScene = !layer && preset === "go2" && source.terrainKind === "flat" && !fromEditor && !edits;
       next = undefined;
       policy.modelChanged({ sceneChange, sameScene });
       namedJoints = new Set(current.joints.filter(joint => joint.scalar && joint.named).map(joint => joint.name));
       $("robot-timestep").textContent = `${Number((current.timestep * 1000).toPrecision(5))} ms`;
       if (!fromEditor) editor.show(source, key);
       $("robot-name").textContent = source.title || title;
+      presets.bind(current, fingerprint && `${mj.mj_version()}:${fingerprint}`, source.title || title, sceneName());
+      parameters.fill();
       const visibleBodies = current.bodies.filter(body => body.id !== 0 && !current.perturbation.isAnchor(body.id));
       $("robot-counts").textContent = `${visibleBodies.length} 个刚体 · ${current.joints.length} 个关节 · ${current.actuators.length} 个执行器`;
       view.collisions($("robot-collisions").checked);
       buildInspector(source.policyPreset === "go2");
       if (__LAB_BUILD__) refreshMetrics();
       loading.hidden = true;
-      const loaded = sceneChange ? `已切换至${sceneLabels[scene]}，仿真已复位。` : `已加载 ${title}。`;
+      const loaded = sceneChange ? `已切换至${sceneName()}，仿真已复位。` : `已加载 ${title}。`;
       reportModel(`${loaded}${skipped ? `视图省略了 ${skipped} 个特殊几何体。` : ""}`);
       $("model-log-summary").textContent = `场景就绪 · ${$("robot-counts").textContent} · 步长 ${$("robot-timestep").textContent}`;
       return source;
@@ -625,10 +769,15 @@ export function initWorkbench() {
       next?.dispose();
       const failure = sceneChange ? "场景切换失败" : "模型加载失败";
       reportModel(`${failure}。${error instanceof Error ? error.message : String(error)}`, true);
-      if (sceneChange) sceneFeedback.textContent = `${failure}，已保留${sceneLabels[activeScene]}。详情见日志。`;
+      if (layerChange) throw error;
+      if (sceneChange) sceneFeedback.textContent = `${failure}，已保留${sceneName()}。详情见日志。`;
       if (!current) loading.textContent = "模型加载失败，请查看导入面板。";
       if (fromEditor) throw error;
     } finally {
+      if (modelRequest === controller) {
+        modelRequest = undefined;
+        controller.abort();
+      }
       if (request === revision) {
         pending = false;
         refreshControls();
@@ -671,6 +820,7 @@ export function initWorkbench() {
     event.target.value = "";
     if (!files.length) return;
     const request = ++revision;
+    modelRequest?.abort();
     selection = undefined;
     pending = false;
     refreshControls();
@@ -708,7 +858,12 @@ export function initWorkbench() {
   $("g1-license").href = `data:text/plain;charset=utf-8,${encodeURIComponent(g1License)}`;
   $("robot-speed").addEventListener("change", event => { speed = Number(event.target.value); });
   runButton.addEventListener("click", () => setRunning(!running));
-  stepButton.addEventListener("click", () => { current.step(); refreshPose(); });
+  stepButton.addEventListener("click", () => {
+    current.step();
+    trace.sample(true);
+    refreshPose();
+  });
+  $("trace-open").addEventListener("click", () => navigateToStudioSection("trace-panel"));
   resetButton.addEventListener("click", () => {
     partDemo.stop();
     recorder.stopPlayback();
@@ -716,6 +871,7 @@ export function initWorkbench() {
     if (follow) follow.checked = false;
     view.cancelInteraction();
     current.reset();
+    trace.finish("仿真已复位，录制已停止。");
     for (const { actuator, setValue } of actuatorRows) setValue(current.data.ctrl[actuator.id]);
     refreshPose();
   });
@@ -729,6 +885,7 @@ export function initWorkbench() {
     if (!isolatedBodies?.has(selectedJoint?.body) || !selectedJoint.scalar || running || recorder.playing || pending) return;
     if (follow) follow.checked = false;
     partDemo.begin(current, selectedJoint);
+    if (partDemo.active) trace.finish("已开始关节演示，录制已停止。");
     refreshControls();
   });
   $("part-record").addEventListener("click", () => {
@@ -760,6 +917,7 @@ export function initWorkbench() {
   function showSceneMenu(open) {
     sceneMenu.hidden = !open;
     sceneToggle.setAttribute("aria-expanded", String(open));
+    if (open) parameters.fill();
   }
   sceneToggle.addEventListener("click", () => showSceneMenu(sceneMenu.hidden));
   sceneToggle.parentElement.addEventListener("keydown", event => {
@@ -772,15 +930,19 @@ export function initWorkbench() {
       showSceneMenu(false);
       sceneToggle.focus();
       const scene = button.dataset.scene;
-      if (activePreset === "go2" && scene !== activeScene && !pending) loadGo2Scene(scene, true);
+      if (activePreset === "go2" && (activeLayer || scene !== activeScene) && !pending) loadGo2Scene(scene, true);
     });
   }
   document.addEventListener("pointerdown", event => {
     if (!settings.hidden && !settings.contains(event.target) && !settingsToggle.contains(event.target)) showSceneSettings(false);
     if (!sceneMenu.hidden && !sceneToggle.parentElement.contains(event.target)) showSceneMenu(false);
   });
-  $("scene-follow").addEventListener("change", updateFollow);
-  $("scene-strength").addEventListener("input", event => { $("scene-strength-value").textContent = event.target.value + " N"; });
+  $("scene-follow").addEventListener("change", () => { followChosen = true; updateFollow(); });
+  function setStrength(value) {
+    $("scene-strength").value = value;
+    $("scene-strength-value").textContent = `${value} N`;
+  }
+  $("scene-strength").addEventListener("input", event => setStrength(event.target.value));
   function setInteractionMode(mode) {
     view.cancelInteraction();
     current?.perturbation.clear();
@@ -815,7 +977,14 @@ export function initWorkbench() {
       }
     });
     follow.addEventListener("change", () => {
-      if (follow.checked) { recorder.stopPlayback(); setRunning(false); applyReceived(); }
+      if (follow.checked) {
+        recorder.stopPlayback();
+        setRunning(false);
+        trace.finish("已开始跟随 ROS 2 姿态，录制已停止。");
+        applyReceived();
+      }
+      presets.refresh();
+      trace.refresh();
     });
     $("ros-publish").addEventListener("click", () => {
       const state = current.readJointState();
@@ -828,6 +997,7 @@ export function initWorkbench() {
     partDemo.stop();
     recorder.suspend();
     setRunning(false);
+    trace.finish();
     bridge?.disconnect();
   });
   setInteractionMode(interactionMode);

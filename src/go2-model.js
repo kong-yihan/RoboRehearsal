@@ -11,7 +11,7 @@ const meshAssets = import.meta.glob("./models/unitree-go2/assets/*.obj.gzip", {
   query: "?url",
   import: "default",
 });
-const prepareCompiler = createBuiltInMeshLoader("/robo-rehearsal-go2", meshAssets);
+const prepareModel = createBuiltInMeshLoader("/robo-rehearsal-go2", meshAssets);
 
 const labObjects = [
   '<body name="interaction_cube" pos="0.1 -0.54 0.075"><freejoint/><geom type="box" size="0.075 0.075 0.075" mass="0.6" rgba="0.15 0.37 0.67 1"/></body>',
@@ -24,15 +24,15 @@ const labWelds = ["cube", "ball"].map(prop =>
   '<weld name="rehearsal_grab_' + prop + '" body1="rehearsal_anchor_' + prop + '" body2="interaction_' + prop
   + '" active="false" relpose="0 0 0 1 0 0 0" solref="0.03 1"/>').join("\n    ");
 
-export async function getGo2Source(sceneId, edits) {
-  const compile = await prepareCompiler();
+export function getGo2Source(sceneId, edits) {
   const entry = "scene.xml";
   const sceneXml = sceneId === "props" ? scene.replace("  </worldbody>", "    " + labObjects + "\n    " + labAnchors + "\n  </worldbody>")
     .replace("</mujoco>", "  <equality>\n    " + labWelds + "\n  </equality>\n</mujoco>") : scene;
   function recompile(documents) {
     return {
-      loadModel: mj => compile(mj, documents, entry),
+      prepareModel: signal => prepareModel(documents, entry, signal),
       title: "宇树 Go2", entry, documents, recompile, documentScopes: go2DocumentScopes,
+      terrainKind: documents.get(entry) === sceneXml && documents.get("go2.xml") === robot ? sceneId : undefined,
       resetKeyframe: "home",
       policyPreset: "go2",
       // Menagerie puts collision proxies in group 3 and display meshes in group 2.

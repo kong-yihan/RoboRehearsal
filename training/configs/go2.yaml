@@ -1,0 +1,17 @@
+task: go2
+seed: 42
+device: cpu
+steps: 100000
+interval: 50000
+hidden: [128, 128]
+learning_rate: 0.0003
+log_std: -2.4
+gamma: 0.99
+clip: 0.2
+rollout: 500
+batch: 250
+epochs: 5
+envs: 4
+alpha: 0.08
+target: 0.25
+weights: {speed: 2.0, heading: 1.0, balance: 1.0, lateral: -1.5, slip: -0.5, change: -0.1, power: -0.05, fall: -10}

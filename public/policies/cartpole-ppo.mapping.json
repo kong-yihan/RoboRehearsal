@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "decimation": 10,
+  "observations": [
+    {
+      "type": "joint_position",
+      "names": [
+        "cart_slide",
+        "pole_hinge"
+      ]
+    },
+    {
+      "type": "joint_velocity",
+      "names": [
+        "cart_slide",
+        "pole_hinge"
+      ]
+    }
+  ],
+  "action": {
+    "mode": "ctrl",
+    "names": [
+      "cart_force"
+    ],
+    "scale": 20,
+    "clip": [
+      -1,
+      1
+    ]
+  }
+}

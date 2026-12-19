@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createScenePointer } from "./scene-pointer.js";
+import { createContactMarkers } from "./contact-markers.js";
 
 function geometryFor(model, index, meshGeometries) {
   const type = model.geom_type[index];
@@ -92,6 +93,7 @@ function createVisual(robot, collisionGroup) {
   let showCollisions = false;
   let isolated;
   let axisLength = 0.4;
+  let markers;
 
   function update() {
     const positions = data.geom_xpos;
@@ -128,6 +130,10 @@ function createVisual(robot, collisionGroup) {
       return raycaster.intersectObjects(pickable.filter(object => object.visible), false)[0];
     },
     collisions(enabled) { showCollisions = enabled; },
+    contacts(points, showPoints, showForces) {
+      if (!markers && points.length && (showPoints || showForces)) markers = createContactMarkers(group);
+      markers?.update(points, axisLength, showPoints, showForces);
+    },
     isolate(bodies) { isolated = bodies; },
     bounds(bodyId = null) {
       group.updateMatrixWorld(true);
@@ -162,6 +168,7 @@ function createVisual(robot, collisionGroup) {
       collisionMaterial.dispose();
       groundShadow.dispose();
       arrow.dispose();
+      markers?.dispose();
     },
   };
 }
@@ -196,12 +203,22 @@ export function createRobotView(viewport, onPick, interaction) {
   let robotModel;
   let followBody = null;
   let trackedPosition;
+  const floorNormal = new THREE.Vector3(0, 1, 0);
+  let gridOffset = 0;
+
+  function orientGrid() {
+    const angle = THREE.MathUtils.degToRad(robotModel.terrain?.slope ?? 0);
+    if (angle === grid.rotation.z) return;
+    grid.rotation.z = angle;
+    floorNormal.set(0, 1, 0).applyQuaternion(grid.quaternion);
+    grid.position.copy(floorNormal).multiplyScalar(gridOffset);
+  }
   const followPosition = new THREE.Vector3();
   const delta = new THREE.Vector3();
 
   function render() {
     if (viewport.clientWidth === 0 || viewport.clientHeight === 0) return;
-    grid.visible = camera.position.y >= grid.position.y;
+    grid.visible = camera.position.dot(floorNormal) >= gridOffset;
     renderer.render(scene, camera);
   }
 
@@ -221,7 +238,9 @@ export function createRobotView(viewport, onPick, interaction) {
     }
     if (wholeModel) {
       grid.scale.setScalar(radius * 7 / 40);
-      grid.position.y = radius * 0.012;
+      gridOffset = radius * 0.012;
+      orientGrid();
+      grid.position.copy(floorNormal).multiplyScalar(gridOffset);
       controls.maxDistance = distance * 8;
       key.target.position.copy(center);
       key.position.copy(center).addScaledVector(lightDirection, radius * 4);
@@ -320,6 +339,7 @@ export function createRobotView(viewport, onPick, interaction) {
       return visual.skipped;
     },
     update() {
+      if (robotModel) orientGrid();
       visual?.update();
       track();
       pointer.update();
@@ -336,6 +356,7 @@ export function createRobotView(viewport, onPick, interaction) {
       frameBounds(visual.bounds(bodyId), direction, false);
     },
     isolate(bodies) { visual?.isolate(bodies); this.update(); fit(); },
+    contacts(points, showPoints, showForces) { visual?.contacts(points, showPoints, showForces); },
     collisions(enabled) { visual?.collisions(enabled); this.update(); },
   };
 }

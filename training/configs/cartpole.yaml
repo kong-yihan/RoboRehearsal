@@ -1,0 +1,14 @@
+task: cartpole
+seed: 42
+device: cpu
+steps: 200000
+interval: 20000
+hidden: [64, 64]
+learning_rate: 0.0003
+log_std: -1.4
+gamma: 0.99
+clip: 0.2
+rollout: 1000
+batch: 100
+epochs: 8
+envs: 4

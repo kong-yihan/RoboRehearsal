@@ -64,14 +64,35 @@
               <h2 id="robot-name">桌面机械臂</h2>
               <div class="scene-picker">
                 <button id="scene-preset-toggle" type="button" class="reset-button" aria-expanded="false" aria-controls="scene-presets" disabled>场景 <span id="scene-preset-name">基础场景</span></button>
-                <div id="scene-presets" class="scene-settings scene-presets" role="group" aria-label="选择场景" hidden>
-                  <button type="button" class="reset-button" data-scene="flat" aria-pressed="true">基础场景</button>
-                  <button type="button" class="reset-button" data-scene="props" aria-pressed="false" hidden>道具交互</button>
-                  <p class="small-label" id="scene-preset-hint" hidden>切换场景会复位仿真。</p>
+                <div id="scene-presets" class="scene-settings scene-presets" role="group" aria-label="场景参数" hidden>
+                  <div class="scene-variants" id="scene-variants" hidden>
+                    <button type="button" class="reset-button" data-scene="flat" aria-pressed="true">基础场景</button>
+                    <button type="button" class="reset-button" data-scene="props" aria-pressed="false" hidden>道具交互</button>
+                  </div>
+                  <div class="scene-library">
+                    <button type="button" class="reset-button primary-button" id="scene-import" aria-haspopup="dialog" aria-controls="custom-scene"><span id="scene-import-label">导入自创场景</span></button>
+                    <button type="button" class="reset-button" id="scene-remove" hidden>移除场景</button>
+                    <p class="small-label" id="scene-layer-info" hidden></p>
+                  </div>
+                  <form id="terrain-form">
+                    <fieldset id="terrain-fields">
+                      <label id="terrain-slope-row">坡度 (°)<input id="terrain-slope" type="number" min="-20" max="20" step="any" required title="−20 至 20°，正值沿 X 正方向上坡"></label>
+                      <label id="terrain-friction-row">滑动摩擦系数 μ<input id="terrain-friction" type="number" min="0.05" max="2" step="any" placeholder="模型默认" title="0.05 至 2，留空为模型默认值"></label>
+                      <label id="terrain-cube-row">方块质量 (kg)<input id="terrain-cube" type="number" min="0.05" max="5" step="any" required></label>
+                      <label id="terrain-ball-row">球体质量 (kg)<input id="terrain-ball" type="number" min="0.05" max="5" step="any" required></label>
+                      <label>施力上限 (N)<input id="terrain-strength" type="number" min="5" max="120" step="5" required></label>
+                    </fieldset>
+                    <div class="terrain-actions">
+                      <button id="terrain-defaults" class="reset-button" type="button" title="填入初始参数">默认值</button>
+                      <button id="terrain-apply" class="reset-button primary-button" type="submit"><span id="terrain-apply-label">应用</span></button>
+                    </div>
+                    <p class="small-label" id="scene-preset-hint" role="status"></p>
+                  </form>
                 </div>
               </div>
             </div>
             <span id="robot-counts">等待模型</span>
+            <p id="terrain-summary" class="small-label" hidden></p>
             <p id="scene-change-status" class="panel-status" role="status" data-error="true"></p>
           </div>
           <div class="scene-interaction">
@@ -111,20 +132,57 @@
             <button id="robot-reset" class="reset-button" type="button" title="R 复位" disabled>复位</button>
             <label class="compact-field"><span>倍速</span><select id="robot-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
           </div>
-          <dl class="scene-readouts">
-            <div><dt id="time-label">仿真时间</dt><dd><output id="robot-time" aria-labelledby="time-label" aria-live="off">0.000 s</output></dd></div>
-            <div><dt id="contact-label">接触点</dt><dd><output id="robot-contacts" aria-labelledby="contact-label" aria-live="off">—</output></dd></div>
-            <div><dt>步长</dt><dd id="robot-timestep">—</dd></div>
-          </dl>
+          <div class="scene-monitor">
+            <dl class="scene-readouts">
+              <div><dt id="time-label">仿真时间</dt><dd><output id="robot-time" aria-labelledby="time-label" aria-live="off">0.000 s</output></dd></div>
+              <div><dt id="contact-label">接触点</dt><dd><output id="robot-contacts" aria-labelledby="contact-label" aria-live="off">—</output></dd></div>
+              <div><dt>步长</dt><dd id="robot-timestep">—</dd></div>
+            </dl>
+            <div class="snapshot-control">
+              <button id="snapshot-toggle" class="reset-button" type="button" aria-expanded="false" aria-controls="snapshot-panel" disabled>状态快照</button>
+              <section id="snapshot-panel" class="snapshot-panel" aria-label="仿真状态快照" hidden>
+                <div class="snapshot-heading">
+                  <h3 id="snapshot-summary">实验预设</h3>
+                  <button id="snapshot-import" class="snapshot-icon" type="button" aria-label="导入预设 JSON" title="导入预设 JSON"></button>
+                  <input id="snapshot-file" type="file" accept=".json,application/json" hidden>
+                  <button id="snapshot-close" class="snapshot-icon" type="button" aria-label="关闭快照面板" title="关闭"></button>
+                </div>
+                <form id="snapshot-form" class="snapshot-actions">
+                  <input id="snapshot-name" type="text" maxlength="40" autocomplete="off" aria-label="快照名称" placeholder="快照名称（选填）">
+                  <button id="snapshot-save" class="reset-button primary-button" type="submit" disabled>保存</button>
+                </form>
+                <div id="snapshot-library" hidden>
+                  <select id="snapshot-list" aria-label="已保存的实验预设"></select>
+                  <p id="snapshot-detail" class="small-label"></p>
+                  <div class="snapshot-actions">
+                    <button id="snapshot-restore" class="reset-button" type="button" disabled>恢复快照</button>
+                    <button id="snapshot-rename" class="snapshot-icon" type="button" title="重命名" aria-label="重命名"></button>
+                    <button id="snapshot-replace" class="snapshot-icon" type="button" title="用当前状态替换" aria-label="用当前状态替换"></button>
+                    <button id="snapshot-export" class="snapshot-icon" type="button" title="导出预设 JSON" aria-label="导出预设 JSON"></button>
+                    <button id="snapshot-delete" class="snapshot-icon" type="button" title="删除预设" aria-label="删除预设"></button>
+                  </div>
+                </div>
+                <div id="snapshot-confirm" hidden>
+                  <p id="snapshot-question"></p>
+                  <div class="snapshot-actions">
+                    <button id="snapshot-accept" class="reset-button" type="button">确认</button>
+                    <button id="snapshot-cancel" class="reset-button" type="button">取消</button>
+                  </div>
+                </div>
+                <p id="snapshot-status" class="snapshot-status" role="status"></p>
+              </section>
+            </div>
+          </div>
         </footer>
       </section>
       <aside class="robot-inspector" aria-label="关节与执行器">
         <section class="inspector-controls" aria-labelledby="joint-title">
-          <div class="tool-heading"><h2 id="joint-title">关节检查器</h2><span class="small-label" id="joint-mode">姿态调试</span></div>
+          <div class="tool-heading"><h2 id="joint-title">关节检查器</h2><div class="inspector-heading-actions"><span class="small-label" id="joint-mode">姿态调试</span><button id="trace-open" class="reset-button" type="button" aria-controls="trace-panel">曲线</button></div></div>
           <div class="inspector-tabs" role="tablist" aria-labelledby="joint-title">
             <button id="joint-tab" type="button" role="tab" aria-controls="robot-joints" aria-selected="true">关节 <span id="joint-count" class="tab-count"></span></button>
             <button id="actuator-tab" type="button" role="tab" aria-controls="robot-actuators" aria-selected="false" tabindex="-1">执行器 <span id="actuator-count" class="tab-count"></span></button>
             <button id="tree-tab" type="button" role="tab" aria-controls="robot-tree" aria-selected="false" tabindex="-1">刚体树 <span id="tree-count" class="tab-count"></span></button>
+            <button id="sensor-tab" type="button" role="tab" aria-controls="robot-sensors" aria-selected="false" tabindex="-1">传感器</button>
           </div>
           <div id="part-tools" class="part-tools" hidden>
             <label id="part-quick-field" class="compact-field" hidden>快速选择部件 <select id="part-quick"><option value="">选择一条腿</option></select></label>
@@ -142,13 +200,48 @@
             <span class="search-icon" aria-hidden="true"></span>
             <input id="joint-filter" type="search" aria-controls="robot-joints robot-actuators">
           </div>
-          <div class="tool-body joint-body"><div id="robot-joints" role="tabpanel" aria-labelledby="joint-tab"></div><div id="robot-actuators" role="tabpanel" aria-labelledby="actuator-tab" hidden></div><div id="robot-tree" role="tabpanel" aria-labelledby="tree-tab" hidden></div><p id="joint-empty" class="panel-status" role="status" hidden></p></div>
+          <div class="tool-body joint-body">
+            <div id="robot-joints" role="tabpanel" aria-labelledby="joint-tab"></div>
+            <div id="robot-actuators" role="tabpanel" aria-labelledby="actuator-tab" hidden></div>
+            <div id="robot-tree" role="tabpanel" aria-labelledby="tree-tab" hidden></div>
+            <div id="robot-sensors" role="tabpanel" aria-labelledby="sensor-tab" hidden>
+              <div class="monitor-options">
+                <label class="check"><input type="checkbox" id="show-contact-points" checked>接触点</label>
+                <label class="check"><input type="checkbox" id="show-contact-forces" checked>受力箭头</label>
+                <label class="check" title="切换检查器标签时保留三维标记"><input type="checkbox" id="keep-contact-markers">常显</label>
+              </div>
+              <section id="foot-monitor" hidden>
+                <h3>足底法向力 <span id="foot-summary"></span></h3>
+                <dl id="foot-loads"></dl>
+              </section>
+              <section id="sensor-monitor">
+                <h3>传感器读数 <span id="sensor-count"></span></h3>
+                <dl id="sensor-values"></dl>
+                <p class="panel-status" id="sensor-empty">模型未定义传感器。</p>
+              </section>
+              <section>
+                <h3>接触力 <span id="contact-summary"></span></h3>
+                <p class="small-label" id="contact-legend">施力方 → 受力方 · 世界坐标系</p>
+                <dl id="contact-values"></dl>
+                <p class="panel-status" id="contact-empty">当前没有接触点。</p>
+              </section>
+            </div>
+            <p id="joint-empty" class="panel-status" role="status" hidden></p>
+          </div>
         </section>
       </aside>
       <section id="debug-dock" class="debug-dock" aria-labelledby="dock-title" hidden>
         <div id="dock-resizer" class="dock-resizer" role="separator" aria-label="调试抽屉高度" aria-orientation="horizontal" aria-controls="dock-content" aria-valuemin="140" aria-valuemax="440" aria-valuenow="144" tabindex="0"></div>
         <div class="drawer-bar">
           <h2 id="dock-title" class="dock-title">调试日志</h2>
+          <div class="trace-modes policy-modes" role="group" aria-label="策略工具" data-for-panel="policy-panel" hidden>
+            <button id="policy-debug-tab" type="button" aria-pressed="true" aria-controls="policy-debug">调试</button>
+            <button id="benchmark-tab" type="button" aria-pressed="false" aria-controls="benchmark-panel">批量评测</button>
+          </div>
+          <div class="trace-modes" role="group" aria-label="关节曲线模式" data-for-panel="trace-panel" hidden>
+            <button id="trace-single" type="button" aria-pressed="true" aria-controls="trace-recording">录制</button>
+            <button id="trace-compare" type="button" aria-pressed="false" aria-controls="trace-comparison">A/B 对比</button>
+          </div>
           <div class="dock-status" aria-live="polite">
             <span class="connection-badge" id="policy-badge" data-for-panel="policy-panel" hidden>未加载</span>
             <span class="connection-badge" id="clip-badge" data-for-panel="clip-panel" hidden>无录制</span>
@@ -164,16 +257,23 @@
             <p class="console-row"><span class="console-prefix">[MuJoCo]</span><span id="model-status" role="status">正在加载示例模型…</span></p>
             <p class="console-row"><span class="console-prefix">[Three.js]</span><span id="model-log-summary">等待场景就绪</span></p>
           </section>
-            <section class="dock-panel" id="policy-panel" aria-labelledby="dock-title" data-panel-title="策略调试" tabindex="-1" hidden>
-              <div class="tool-body">
-                <div class="policy-file-row">
+            <section class="dock-panel" id="policy-panel" aria-labelledby="dock-title" data-panel-title="策略" tabindex="-1" hidden>
+              <div class="tool-body" id="policy-debug">
+                <div class="policy-file-row" id="policy-drop">
                   <div class="scene-actions">
-                    <button id="policy-demo" class="reset-button" type="button" disabled>加载 Go2 站姿示例</button>
-                    <label class="file-button">导入 ONNX<input id="policy-file" aria-label="导入 ONNX 策略" type="file" accept=".onnx"></label>
+                    <label id="policy-upload" class="file-button primary-button" title="选择或拖入 ONNX 和配套映射 JSON">导入自训模型<input id="policy-file" aria-label="导入自训模型 ONNX 和可选的映射 JSON" aria-describedby="policy-file-hint" type="file" multiple accept=".onnx,.json"></label>
+                    <span id="policy-file-hint" class="small-label">ONNX + 可选 JSON · 仅本机处理</span>
                   </div>
-                  <span id="policy-demo-hint" class="small-label" hidden>在「内置模型」加载宇树 Go2 即可试用站姿示例。</span>
-                  <span id="policy-filename" class="small-label">未选择 ONNX</span>
+                  <div class="scene-actions">
+                    <button id="policy-cart" class="reset-button" type="button" hidden>倒立摆 PPO</button>
+                    <button id="policy-residual" class="reset-button" type="button" hidden>Go2 残差 PPO · 实验</button>
+                    <button id="policy-demo" class="reset-button" type="button" disabled>加载 Go2 站姿示例</button>
+                    <button id="policy-walk" class="reset-button" type="button" disabled>加载行走示例</button>
+                    <span id="policy-demo-hint" class="small-label" hidden>内置策略：倒立摆、宇树 Go2</span>
+                  </div>
                 </div>
+                <div class="policy-files small-label"><span id="policy-filename">未选择 ONNX</span><span id="policy-mapping-name"></span></div>
+                <p class="panel-status" id="policy-status" role="status"></p>
                 <details class="policy-map">
                   <summary id="policy-mapping-label">观测与动作映射</summary>
                   <div class="scene-actions">
@@ -192,19 +292,48 @@
                   <button id="policy-preview" class="reset-button" type="button" disabled>检验并试算</button>
                 </div>
                 <p class="panel-status" id="policy-scene-hint" hidden>场景已切换。运行策略前请检验并试算。</p>
-                <p class="panel-status" id="policy-status" role="status">导入 ONNX 后，配置观测与动作映射，再检验并试算。</p>
                 <a class="model-license" id="onnx-license" download="onnxruntime-MIT.txt">ONNX Runtime 许可</a>
                 <div id="policy-monitor" hidden>
                   <dl class="ros-metrics" aria-label="策略推理指标">
                     <div><dt>输入 → 输出</dt><dd id="policy-shape">—</dd></div>
                     <div><dt>控制频率</dt><dd id="policy-rate">—</dd></div>
                     <div><dt>最近推理耗时</dt><dd id="policy-latency">—</dd></div>
+                    <div><dt>推理 P50 / P95 (ms)</dt><dd id="policy-percentiles">—</dd></div>
+                    <div><dt>实测决策频率</dt><dd id="policy-actual">—</dd></div>
+                    <div><dt>仿真实时率</dt><dd id="policy-rtf">—</dd></div>
                   </dl>
                   <div class="policy-data">
                     <section aria-labelledby="observation-title"><h3 id="observation-title">观测向量</h3><dl id="policy-observations"></dl></section>
                     <section aria-labelledby="action-title"><h3 id="action-title">动作 → 执行器控制值</h3><dl id="policy-actions"></dl></section>
+                    <section id="policy-residual-data" hidden><h3>基础动作 → 修正量 (rad)</h3><dl id="policy-corrections"></dl></section>
                   </div>
                 </div>
+              </div>
+              <div class="tool-body" id="benchmark-panel" hidden>
+                <form id="benchmark-form">
+                  <label>Go2 策略<select id="benchmark-source">
+                    <option value="walk">内置行走</option>
+                    <option value="residual">残差 PPO（实验）</option>
+                    <option value="stance">内置站姿</option>
+                    <option id="benchmark-current" value="current" disabled>当前策略（未导入）</option>
+                  </select></label>
+                  <label>工况<select id="benchmark-suite"><option value="standard">标准 · 12 回合</option><option value="generalization">泛化 · 30 回合</option></select></label>
+                  <label><input type="checkbox" id="benchmark-pair" disabled>与基础行走对照</label>
+                  <label>每回合 (s)<input id="benchmark-duration" type="number" min="2" max="12" step="1" value="6" required></label>
+                  <div class="scene-actions">
+                    <button class="reset-button primary-button" type="submit" id="benchmark-start">开始评测</button>
+                    <button class="reset-button" type="button" id="benchmark-cancel" hidden>取消评测</button>
+                    <button class="reset-button" type="button" id="benchmark-export" disabled>导出 CSV</button>
+                  </div>
+                </form>
+                <div class="benchmark-progress">
+                  <span id="benchmark-status" role="status" class="panel-status">标准 Go2 · 4 种工况 · 每种 3 回合</span>
+                  <progress id="benchmark-progress" value="0" max="12" aria-label="已完成回合" hidden></progress>
+                </div>
+                <table id="benchmark-table" aria-label="各工况评测均值">
+                  <thead><tr><th scope="col">工况</th><th scope="col">前进 <span>(m)</span></th><th scope="col">最大侧偏 <span>(m)</span></th><th scope="col">峰值倾角 <span>(°)</span></th><th scope="col">跌倒率</th></tr></thead>
+                  <tbody></tbody>
+                </table>
               </div>
             </section>
 <!-- lab:start -->
@@ -260,6 +389,51 @@
                 </div>
                 <div class="clip-timeline"><input id="clip-seek" type="range" min="0" max="0" step="any" value="0" aria-label="回放位置" disabled><output id="clip-time" class="value-readout">0.00 / 0.00 秒</output></div>
                 <p class="panel-status" id="clip-status" role="status">记录关节位置，可以拖动进度条检查任意时刻。</p>
+              </div>
+            </section>
+            <section class="dock-panel" id="trace-panel" aria-labelledby="dock-title" data-panel-title="关节曲线" tabindex="-1" hidden>
+              <div id="trace-recording" class="tool-body trace-body">
+                <div class="trace-controls">
+                  <p id="trace-selection" class="trace-selection">请在关节检查器中选中一个旋转或移动关节。</p>
+                  <div class="scene-actions">
+                    <button class="reset-button" id="trace-toggle" type="button" disabled>开始录制</button>
+                    <button class="reset-button" id="trace-export" type="button" disabled>导出 CSV</button>
+                  </div>
+                </div>
+                <p id="trace-status" class="panel-status" role="status"></p>
+                <div id="trace-plot" hidden>
+                  <div class="trace-controls trace-plot-controls">
+                    <label class="compact-field">观察量 <select id="trace-channel"></select></label>
+                    <p id="trace-latest" class="small-label"></p>
+                  </div>
+                  <canvas id="trace-canvas" role="img" aria-describedby="trace-latest"></canvas>
+                </div>
+              </div>
+              <div id="trace-comparison" class="tool-body trace-body" hidden>
+                <form id="compare-form" class="compare-form" novalidate>
+                  <fieldset id="compare-fields">
+                    <label>起点<select id="compare-source"><option value="current">当前状态</option><option value="saved" disabled>已存快照</option></select></label>
+                    <label>执行器<select id="compare-actuator"></select></label>
+                    <label class="compare-a">A<input id="compare-a" aria-label="A 组控制输入" type="number" step="any" required></label>
+                    <label class="compare-b">B<input id="compare-b" aria-label="B 组控制输入" type="number" step="any" required></label>
+                    <label>秒<input id="compare-duration" aria-label="每组试跑时长（秒）" type="number" min="0.1" max="10" step="any" value="3" required></label>
+                  </fieldset>
+                  <div class="scene-actions">
+                    <button class="reset-button primary-button" id="compare-run" type="submit" disabled>运行对比</button>
+                    <button class="reset-button" id="compare-export" type="button" disabled>导出 CSV</button>
+                  </div>
+                </form>
+                <div class="compare-info">
+                  <p id="compare-status" class="panel-status" role="status"></p>
+                  <select id="compare-channel" aria-label="对比观察量" hidden></select>
+                </div>
+                <div id="compare-output" hidden>
+                  <canvas id="compare-canvas" role="img" aria-describedby="compare-metrics"></canvas>
+                  <table id="compare-metrics" aria-label="A、B 两组试跑指标">
+                    <thead><tr><th scope="col">指标</th><th scope="col" class="compare-a">A</th><th scope="col" class="compare-b">B</th></tr></thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
               </div>
             </section>
             <section class="dock-panel" id="model-editor" aria-labelledby="dock-title" data-panel-title="模型源码" tabindex="-1" hidden>
@@ -323,19 +497,67 @@
         </div>
       </section>
     </main>
+    <dialog id="custom-scene" class="import-panel" aria-labelledby="custom-scene-title">
+      <header class="tool-heading">
+        <h2 id="custom-scene-title">自创场景</h2>
+        <button class="reset-button" type="button" id="custom-scene-close">关闭</button>
+      </header>
+      <div class="tool-body">
+        <p id="custom-scene-target" class="panel-status"></p>
+        <div class="scene-import-options">
+          <label class="file-button" id="scene-drop"><span>选择或拖入场景 XML</span><input id="custom-scene-file" type="file" accept=".xml" aria-label="选择场景 XML"></label>
+          <label class="scene-template-label">从模板开始<select id="scene-template">
+            <option value="" disabled selected>选择模板</option>
+            <option value="stairs">三级台阶</option>
+            <option value="lane">路标通道</option>
+            <option value="loose">可推动物体</option>
+            <option value="empty">空白场景</option>
+          </select></label>
+        </div>
+        <details class="scene-builder">
+          <summary>添加物体</summary>
+          <form id="scene-object-form">
+            <label>形状<select name="shape"><option value="box">长方体</option><option value="sphere">球体</option><option value="cylinder">圆柱</option></select></label>
+            <label>物理属性<select name="motion"><option value="fixed">固定</option><option value="free">可推动</option></select></label>
+            <label id="object-mass" hidden>质量 (kg)<input type="number" name="mass" required min="0.01" max="100" step="any" value="0.5" disabled></label>
+            <div class="scene-object-vector">
+              <label>X (m)<input type="number" name="x" min="-100" max="100" step="any" required value="0.9"></label>
+              <label>Y (m)<input type="number" name="y" min="-100" max="100" step="any" required value="0"></label>
+              <label>底部 Z (m)<input type="number" name="bottom" min="-100" max="100" step="any" required value="0"></label>
+            </div>
+            <div class="scene-object-vector">
+              <label><span id="object-width-label">长度 (m)</span><input type="number" name="lengthX" min="0.002" max="100" step="any" required value="0.2"></label>
+              <label id="object-depth">宽度 (m)<input type="number" name="widthY" min="0.002" max="100" step="any" required value="0.4"></label>
+              <label id="object-height">高度 (m)<input type="number" name="heightZ" min="0.002" max="100" step="any" required value="0.12"></label>
+            </div>
+            <button type="submit" class="reset-button" id="scene-add-object">加入场景源码</button>
+          </form>
+        </details>
+        <div class="scene-source-label"><label for="scene-xml">场景源码 · MJCF</label><button id="scene-restore" class="reset-button" type="button" hidden>恢复已应用版本</button></div>
+        <textarea id="scene-xml" rows="10" spellcheck="false" aria-describedby="scene-format"></textarea>
+        <p id="scene-format" class="small-label">单个 XML，最多 1 MB，仅在本机读取。坐标单位为米，Z 轴朝上。使用 box 时，size 是三个方向的半长。</p>
+        <p id="custom-scene-status" role="status" class="panel-status"></p>
+        <div class="scene-dialog-actions">
+          <button type="button" id="scene-export" class="reset-button">下载 XML</button>
+          <button type="button" id="scene-apply" class="reset-button primary-button">应用并复位</button>
+        </div>
+        <div class="scene-complete"><span class="small-label">包含机器人、网格或多个文件？</span><button type="button" id="scene-complete-import" class="reset-button">导入完整场景</button></div>
+      </div>
+    </dialog>
     <dialog id="import-panel" class="import-panel" aria-labelledby="import-title">
       <header class="tool-heading">
         <h2 id="import-title" tabindex="-1">模型导入与资源管理</h2>
         <form method="dialog"><button class="reset-button" id="model-import-close" type="submit">关闭</button></form>
       </header>
       <div class="tool-body">
-        <p class="panel-status import-instructions">支持 MJCF 和 URDF。模型引用网格或关联 XML 时，请选择包含这些资源的文件夹。</p>
+        <p class="panel-status import-instructions">导入完整 MJCF 场景或 URDF 将替换当前模型。引用网格或关联 XML 时，请选择包含这些资源的文件夹。仅添加环境请使用「场景 → 导入自创场景」。</p>
                 <div class="import-choices">
                   <label class="file-button">选择文件<input id="model-files" aria-label="选择模型文件" type="file" multiple accept=".xml,.urdf,.obj,.stl,.ply,.msh,.png,.jpg,.jpeg,.bin"></label>
                   <label class="file-button">选择文件夹<input id="model-folder" aria-label="选择模型文件夹" type="file" webkitdirectory multiple></label>
                 </div>
                 <div id="model-entry-row" class="model-entry-row" hidden><label>入口模型<select id="model-entry"></select></label><button id="model-import" class="reset-button" type="button">加载</button></div>
                 <p class="panel-status" id="model-import-status" role="status">有网格或 include 的模型请选文件夹。</p>
+        <div class="import-choices"><button type="button" class="reset-button" id="open-policy-upload">导入自训模型（ONNX）</button></div>
         <a class="model-license" id="go2-license" download="Unitree-Go2-LICENSE.txt">Go2 模型许可</a>
         <a class="model-license" id="g1-license" download="Unitree-G1-LICENSE.txt">G1 模型许可</a>
       </div>

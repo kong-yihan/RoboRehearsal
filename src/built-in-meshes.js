@@ -1,13 +1,7 @@
 import { loadModelFiles } from "./robot-model.js";
 
-async function readMesh(path, url) {
-  const name = path.split("/").at(-1).slice(0, -".gzip".length);
-  const response = await fetch(url);
-  if (!response.ok || !response.body) throw new Error(`无法读取模型网格 ${name}。`);
-  const stream = response.body.pipeThrough(new DecompressionStream("gzip"));
-  const bytes = await new Response(stream).arrayBuffer();
-  return [`assets/${name}`, new Uint8Array(bytes)];
-}
+import { readMeshes } from "./mesh-files.js";
+import { compileInWorker, loadCompiledModel } from "./model-compilation.js";
 
 export function createBuiltInMeshLoader(directory, meshAssets) {
   const installedDocuments = new WeakMap();
@@ -15,7 +9,7 @@ export function createBuiltInMeshLoader(directory, meshAssets) {
 
   function loadMeshes() {
     // Retry the entire mesh load if a request or decompression fails.
-    meshLoad ??= Promise.all(Object.entries(meshAssets).map(([path, url]) => readMesh(path, url))).catch(error => {
+    meshLoad ??= readMeshes(meshAssets).catch(error => {
       meshLoad = undefined;
       throw error;
     });
@@ -61,8 +55,10 @@ export function createBuiltInMeshLoader(directory, meshAssets) {
     return mj.MjModel.mj_loadXML(directory + "/" + entry);
   }
 
-  return async function prepareCompiler() {
+  return async function prepareModel(documents, entry, signal) {
+    const compiled = await compileInWorker(meshAssets, documents, entry, signal);
+    if (compiled) return mj => loadCompiledModel(mj, compiled);
     const meshes = await loadMeshes();
-    return (mj, documents, entry) => compile(mj, meshes, documents, entry);
+    return mj => compile(mj, meshes, documents, entry);
   };
 }

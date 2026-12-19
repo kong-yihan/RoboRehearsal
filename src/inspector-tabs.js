@@ -2,17 +2,16 @@ export function initInspectorTabs(onChange) {
   const search = document.getElementById("joint-filter");
   const empty = document.getElementById("joint-empty");
   const scrollArea = empty.parentElement;
-  const sections = ["joint", "actuator", "tree"].map(key => {
+  const sections = ["joint", "actuator", "tree", "sensor"].map(key => {
     const tab = document.getElementById(`${key}-tab`);
     const panel = document.getElementById(tab.getAttribute("aria-controls"));
     return { key, tab, panel, count: document.getElementById(`${key}-count`) };
   });
-  const [joints, actuators, tree] = sections;
+  const [joints, actuators, tree, sensors] = sections;
   let active = joints;
   let scope;
 
   function filter() {
-    joints.panel.style.removeProperty("--joint-scroll-tail");
     const query = search.value.trim().toLowerCase();
     for (const section of [joints, actuators]) {
       let matches = 0;
@@ -33,7 +32,7 @@ export function initInspectorTabs(onChange) {
       group.querySelector(".small-label").textContent = `${count} 关节`;
       if (query && count) group.open = true;
     }
-    if (active === tree) empty.hidden = true;
+    if (active === tree || active === sensors) empty.hidden = true;
   }
 
   function select(section, restoreJoint = false) {
@@ -44,7 +43,7 @@ export function initInspectorTabs(onChange) {
       item.tab.tabIndex = selected ? 0 : -1;
       item.panel.hidden = !selected;
     }
-    search.parentElement.hidden = active === tree;
+    search.parentElement.hidden = active === tree || active === sensors;
     scrollArea.scrollTop = 0;
     filter();
     onChange();
@@ -54,29 +53,19 @@ export function initInspectorTabs(onChange) {
     }
   }
 
-  function alignJoint(row, revealOnPage = false) {
-    if (active !== joints || !row.getClientRects().length) return;
-    const scrollStyle = getComputedStyle(scrollArea);
-    if (scrollStyle.overflowY === "visible") {
-      if (revealOnPage) row.scrollIntoView({ block: "start", inline: "nearest" });
-      return;
-    }
-    const rowTop = row.getBoundingClientRect().top;
-    const listTop = scrollArea.getBoundingClientRect().top + scrollArea.clientTop;
-    const target = Math.max(0, scrollArea.scrollTop + rowTop - listTop);
-    // Add only the space needed for the current row to reach the top.
-    const previousTail = parseFloat(joints.panel.style.getPropertyValue("--joint-scroll-tail")) || 0;
-    const contentEnd = joints.panel.getBoundingClientRect().bottom - previousTail + parseFloat(scrollStyle.paddingBottom);
-    const tail = target > 0.5 ? Math.max(0, Math.ceil(rowTop + scrollArea.clientHeight - contentEnd)) : 0;
-    if (tail) joints.panel.style.setProperty("--joint-scroll-tail", `${tail}px`);
-    else joints.panel.style.removeProperty("--joint-scroll-tail");
-    scrollArea.scrollTop = target;
-  }
-
-  function showJoint(row, revealOnPage) {
+  function showJoint(row, revealOnPage = false) {
     const group = row.closest(".joint-group");
     if (group) group.open = true;
-    alignJoint(row, revealOnPage);
+    if (!row.getClientRects().length) return;
+    if (getComputedStyle(scrollArea).overflowY === "visible") {
+      if (revealOnPage) row.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return;
+    }
+    const { top, bottom } = row.getBoundingClientRect();
+    const listTop = scrollArea.getBoundingClientRect().top + scrollArea.clientTop;
+    const listBottom = listTop + scrollArea.clientHeight;
+    if (top < listTop) scrollArea.scrollTop -= Math.ceil(listTop - top);
+    else if (bottom > listBottom) scrollArea.scrollTop += Math.ceil(bottom - listBottom);
   }
 
   for (const [index, section] of sections.entries()) {
@@ -103,9 +92,8 @@ export function initInspectorTabs(onChange) {
       scope = undefined;
       search.value = "";
       tree.count.textContent = String(tree.panel.querySelectorAll("button").length);
-      select(joints.panel.childElementCount ? joints : actuators);
+      select(active === sensors ? sensors : joints.panel.childElementCount ? joints : actuators);
     },
-    alignJoint,
     revealJoint(row) {
       if (row.hidden) search.value = "";
       if (active !== joints) select(joints);

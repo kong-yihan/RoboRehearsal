@@ -59,6 +59,11 @@ export function initStudioNavigation() {
     });
   }
   importTrigger.addEventListener("click", () => navigateToStudioSection(importDialog.id));
+  document.getElementById("open-policy-upload").addEventListener("click", () => {
+    navigateToStudioSection("policy-panel");
+    document.getElementById("policy-debug-tab").click();
+    document.getElementById("policy-file").focus();
+  });
   importDialog.addEventListener("close", () => {
     if (importDialog.open || location.hash !== importHash) return;
     restoreImportFocus = true;

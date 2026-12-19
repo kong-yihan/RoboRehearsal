@@ -7,15 +7,15 @@ const meshAssets = import.meta.glob("./models/unitree-g1/assets/*.STL.gzip", {
   query: "?url",
   import: "default",
 });
-const prepareCompiler = createBuiltInMeshLoader("/robo-rehearsal-g1", meshAssets);
+const prepareModel = createBuiltInMeshLoader("/robo-rehearsal-g1", meshAssets);
 const entry = "scene.xml";
 
-export async function getG1Source(edits) {
-  const compile = await prepareCompiler();
+export function getG1Source(edits) {
   function recompile(documents) {
     return {
-      loadModel: mj => compile(mj, documents, entry),
+      prepareModel: signal => prepareModel(documents, entry, signal),
       title: "宇树 G1", entry, documents, recompile,
+      terrainKind: documents.get(entry) === scene && documents.get("g1.xml") === robot ? "flat" : undefined,
       resetKeyframe: "stand",
       collisionGroup: 3,
     };
