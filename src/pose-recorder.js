@@ -23,6 +23,11 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
     status.dataset.error = String(error);
   }
 
+  function reportMatches(prefix) {
+    const matched = matchNames(clip.joints);
+    report(`${prefix} ${clip.frames.length} 帧，匹配 ${matched} / ${clip.joints.length} 个关节。`, !matched);
+  }
+
   function refreshTimeline() {
     if (Number(seek.max) !== duration()) seek.max = duration();
     seek.value = position;
@@ -93,10 +98,11 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
     refreshControls();
   }
 
-  function stopPlayback() {
+  function stopPlayback(message = "回放已暂停。") {
     if (!playback) return;
     cancelAnimationFrame(playback.frame);
     playback = undefined;
+    report(message);
     refreshControls();
     onModeChanged();
   }
@@ -114,8 +120,7 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
       poseAt((now - playback.start) / 1000);
     }
     if (position >= duration()) {
-      stopPlayback();
-      report("回放完成。");
+      stopPlayback("回放完成。");
       return;
     }
     playback.frame = requestAnimationFrame(tick);
@@ -158,8 +163,7 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
       stopPlayback();
       clip = next;
       position = 0;
-      const matched = matchNames(clip.joints);
-      report(`已导入 ${clip.frames.length} 帧，匹配 ${matched} / ${clip.joints.length} 个关节。`, !matched);
+      reportMatches("已导入");
       refreshControls();
     } catch (error) {
       report(`导入失败。${error.message}`, true);
@@ -180,6 +184,7 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
     modelChanged() {
       stopPlayback();
       if (recording?.source === "model") endRecording();
+      if (clip && !recording) reportMatches("当前录制共");
       refreshControls();
     },
     setPending(value) {

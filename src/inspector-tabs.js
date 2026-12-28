@@ -94,11 +94,11 @@ export function initInspectorTabs(onChange) {
       tree.count.textContent = String(tree.panel.querySelectorAll("button").length);
       select(active === sensors ? sensors : joints.panel.childElementCount ? joints : actuators);
     },
-    revealJoint(row) {
+    revealJoint(row, revealOnPage) {
       if (row.hidden) search.value = "";
       if (active !== joints) select(joints);
       else filter();
-      showJoint(row, true);
+      showJoint(row, revealOnPage);
     },
   };
 }

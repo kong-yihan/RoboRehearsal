@@ -66,7 +66,8 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
   let inferring = false;
   let latest;
   let requireScenePreview = false;
-  let customPolicy = false;
+  let requirePolicyPreview = false;
+  const needsPreview = () => (requirePolicyPreview || requireScenePreview) && !latest;
   let sceneRevision = 0;
   let lastDraw = -Infinity;
   const benchmark = initBenchmarkPanel({
@@ -111,9 +112,8 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
     $("policy-config-file").disabled = !editable;
     $("policy-config-save").disabled = !editor.value.trim();
     $("policy-preview").disabled = !available || !session || !editable;
-    const needsPreview = (customPolicy || requireScenePreview) && !latest;
-    $("policy-run").disabled = !active && (!available || !session || busy || needsPreview);
-    $("policy-scene-hint").hidden = !session || !requireScenePreview || !needsPreview;
+    $("policy-run").disabled = !active && (!available || !session || busy || needsPreview());
+    $("policy-scene-hint").hidden = !session || !requireScenePreview || Boolean(latest);
     $("policy-run").textContent = active ? "停止策略" : "运行策略";
     commandGroup.disabled = !available || !session || loading || previewing || benchmark.busy;
     editor.readOnly = !editable;
@@ -268,7 +268,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
       const old = session;
       session = next;
       next = undefined;
-      customPolicy = local;
+      requirePolicyPreview = local;
       $("policy-filename").textContent = name;
       editor.closest("details").open = Boolean(useTemplate);
       latest = undefined;
@@ -318,6 +318,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
       draw();
       report(`映射通过。试算了 ${sample.observation.length} 项观测与 ${sample.action.length} 项动作。`);
     } catch (error) {
+      if (revision !== sceneRevision) return;
       latest = undefined;
       draw();
       report(error.message || String(error), true);
@@ -327,7 +328,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
 
   function toggle() {
     if (active) { pausePhysics(); report("已停止策略，执行器已恢复到启用前的值。"); return; }
-    if ((customPolicy || requireScenePreview) && !latest) return;
+    if (needsPreview()) return;
     try {
       const run = bind(getRobot());
       pausePhysics();
@@ -378,7 +379,7 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
   });
   $("policy-template").addEventListener("click", () => {
     setEditor(makePolicyConfig(getRobot()), "当前机器人模板");
-    customPolicy = true;
+    requirePolicyPreview = true;
     refreshControls();
     report("已按当前模型生成映射。请调整观测和执行器顺序以匹配策略。");
   });
@@ -391,14 +392,14 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
     try {
       const config = await readPolicyMapping(file);
       setEditor(config, file.name);
-      customPolicy = true;
+      requirePolicyPreview = true;
       report("映射已导入。请检验并试算。");
     } catch (error) { report(`映射导入失败。${error.message}`, true); }
     finally { loading = false; refreshControls(); }
   });
   $("policy-config-save").addEventListener("click", () => downloadFile("policy-mapping.json", editor.value, "application/json"));
   editor.addEventListener("input", () => {
-    customPolicy = true;
+    requirePolicyPreview = true;
     mappingName.textContent = "映射已编辑";
     report("映射已修改，请重新试算。");
     refreshCommands();
@@ -422,7 +423,11 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
       requireScenePreview = sceneChange || (sameScene && requireScenePreview);
       latest = undefined;
       draw();
-      if (session && requireScenePreview) report("");
+      if (session) {
+        // Even an example policy was bound to the previous robot's joints and actuators.
+        requirePolicyPreview = true;
+        report(requireScenePreview ? "" : "模型已切换，请重新检验并试算。");
+      }
     },
     stop() {
       if (!active) return;

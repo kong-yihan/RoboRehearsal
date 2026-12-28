@@ -84,7 +84,9 @@ export function initWorkbench() {
   const loading = $("robot-loading");
   let view;
   try {
-    view = createRobotView($("robot-viewport"), bodyId => inspectBody(bodyId, null, true), {
+    // Manipulating a body should select its joint without moving the canvas under the pointer.
+    const pickBody = bodyId => inspectBody(bodyId, null, interactionMode === "view" ? "page" : "panel");
+    view = createRobotView($("robot-viewport"), pickBody, {
       mode: () => interactionMode,
       effect: () => pending ? null : current?.perturbation,
       strength: () => $("scene-strength").valueAsNumber,
@@ -504,7 +506,7 @@ export function initWorkbench() {
     view.follow($("scene-follow").checked, body);
   }
 
-  function inspectBody(bodyId, preferredJoint = null, reveal = false) {
+  function inspectBody(bodyId, preferredJoint = null, reveal) {
     if (!current || pending || (bodyId != null && isolatedBodies && !isolatedBodies.has(bodyId))) return;
     bodyId ??= isolatedRoot;
     let joint = preferredJoint;
@@ -541,7 +543,7 @@ export function initWorkbench() {
     }
     trace.refresh();
     if (!reveal || !target) return;
-    tabs.revealJoint(target.row);
+    tabs.revealJoint(target.row, reveal === "page");
     target.setValue(current.data.qpos[joint.position]);
   }
 
@@ -579,7 +581,7 @@ export function initWorkbench() {
     view.cancelInteraction();
     tabs.setScope(isolatedBodies);
     view.isolate(isolatedBodies);
-    inspectBody(bodyId, null, true);
+    inspectBody(bodyId, null, "page");
     refreshControls();
   }
 
@@ -731,7 +733,6 @@ export function initWorkbench() {
       next = createRobotModel(mj, compiled, load);
       if (layerChange && !layer && savedTerrain && next.terrainDefaults) next.setTerrain(savedTerrain);
       const skipped = view.show(next, source.collisionGroup);
-      recorder.modelChanged();
       trace.finish("模型或场景已切换，录制已停止。");
       if (!layer) savedTerrain = undefined;
       else if (!activeLayer && current?.customTerrain) savedTerrain = current.terrain;
@@ -758,6 +759,7 @@ export function initWorkbench() {
       $("robot-counts").textContent = `${visibleBodies.length} 个刚体 · ${current.joints.length} 个关节 · ${current.actuators.length} 个执行器`;
       view.collisions($("robot-collisions").checked);
       buildInspector(source.policyPreset === "go2");
+      recorder.modelChanged();
       if (__LAB_BUILD__) refreshMetrics();
       loading.hidden = true;
       const loaded = sceneChange ? `已切换至${sceneName()}，仿真已复位。` : `已加载 ${title}。`;
@@ -1019,7 +1021,7 @@ export function initWorkbench() {
       if (command === "inspect") {
         const first = jointRows.find(({ row }) => !row.hidden);
         if (!first) return "当前模型没有可见的标量关节。";
-        inspectBody(first.joint.body, first.joint, true);
+        inspectBody(first.joint.body, first.joint, "page");
         return "已标出 " + first.joint.name + " 的关节轴。";
       }
       return "当前操作不可用。";
