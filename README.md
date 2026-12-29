@@ -21,6 +21,10 @@ npm run dev
 | `npm run preview` | 在本机预览 `dist/` 中的生产构建。 |
 | `npm run build:single` | 生成可直接用浏览器打开的 `dist-single/index.html`。图文手册 `user-guide.html` 随构建生成，与工作台放在同一目录。 |
 | `npm run train` | 启动本地实验版，提供 Go2 步态参数搜索、ROS 2 联调和语音指令。 |
+| `npm test` | 运行 JavaScript 单元测试。 |
+| `npm run test:browser` | 先运行两种构建，再将环境变量 `CHROME_PATH` 设为 Chrome 可执行文件路径，测试网页版和离线版。 |
+
+打开或更新拉取请求、向 `main` 推送代码时，GitHub Actions 会运行 [Tests 工作流](.github/workflows/ci.yml)。也可在 Actions 页面手动运行。前端任务使用 Node.js 24，浏览器测试失败时会保留截图 7 天。另一项任务使用 Windows 和 Python 3.12，按[训练指南](training/README.md)运行仿真环境和 Go2 零残差回归测试，不启动训练。
 
 ## 模型与场景
 
