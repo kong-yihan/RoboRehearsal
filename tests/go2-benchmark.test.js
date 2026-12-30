@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { baseMetrics, benchmarkCsv, evaluateGo2, summarizeTrials, trialCount } from "../src/go2-benchmark.js";
+import { sweepPlan, sweep, sweepCsv, frameIndex, presets, metricValue } from '../src/robustness.js';
 
 test("incline metrics use the ground frame instead of world height", () => {
   for (const slope of [-0.3, 0, 0.3]) {
@@ -71,4 +72,58 @@ test("abort after inference leaves the next physics step unexecuted", async () =
   await assert.rejects(evaluateGo2({ ...run, signal: controller.signal }), { name: "AbortError" });
   assert.equal(run.robot.data.time, 0);
   await assert.rejects(evaluateGo2({ ...run, duration: 1 }), /时长/);
+});
+
+test('scan axes are sorted, bounded, nonempty and unique', () => {
+  const config = { ...presets.full, duration: 6, alpha: .08, repeats: 6 };
+  assert.equal(sweepPlan(config).total, 300);
+  assert.deepEqual(sweepPlan({...config, slopes:[6,0,-4]}).slopes,[-4,0,6]);
+  for (const bad of [{slopes:[20.01]}, {frictions:[0]}, {slopes:[]}, {slopes:[0,0]}, {frictions:[NaN]},
+    {frictions:[.2,.3,.4,.5,.6,.7]}, {alpha:.09}, {alpha:-1}, {duration:1}, {repeats:2}]) {
+    assert.throws(()=>sweepPlan({...config,...bad}));
+  }
+});
+
+test('sweep pairs roll angles and records independent snapshots, including early falls',async()=>{
+  const {robot, session, config, signal}=makeRun();
+  const plan=sweepPlan({slopes:[0,8],frictions:[.25],duration:2,alpha:0,repeats:3});
+  const policy={session,config};
+  const cells=[];
+  await sweep({robot,base:policy,residual:policy,plan,signal,onCell:cell=>cells.push(cell)});
+  assert.equal(cells.length,2);
+  assert.equal(cells[0].pairs.length,3);
+  assert.equal(config.alpha,undefined);
+  assert.equal(cells[1].base.fallRate,1);
+  assert.equal(cells[0].base.fallRate,0);
+  for(const cell of cells) for (const pair of cell.pairs){
+    assert.equal(pair.base.roll,pair.ppo.roll);
+    assert.deepEqual(pair.base.frames[0],pair.ppo.frames[0]);
+    assert.equal(pair.base.frames[0][0],0);
+    assert.ok(pair.base.frames.at(-1)[0]>0);
+    assert.equal(frameIndex(pair.base,pair.base.seconds),pair.base.frames.length-1);
+    assert.equal(frameIndex(pair.base,0),0);
+    assert.equal(frameIndex(pair.base,.039),1);
+  }
+  const csv=sweepCsv(plan,cells).trim().split('\r\n');
+  assert.equal(csv.length,13);
+  assert.match(csv[1],/^0,0.25,0,go2-walk,0,/);
+  assert.match(csv[2],/^0,0.25,0,go2-residual,0,/);
+  assert.equal(cells[1].pairs[0].base.frames.at(-1)[2],.09);
+});
+
+test('heatmap uses B minus A and converts metres and fall rates for display',()=>{
+  const cell={base:{maxLateral:.0533,fallRate:.5,forward:.75},ppo:{maxLateral:.1667,fallRate:0,forward:.81}};
+  assert.equal(metricValue(cell,'maxLateral','base'),5.33);
+  assert.equal(metricValue(cell,'maxLateral','delta'),11.34);
+  assert.equal(metricValue(cell,'fallRate','delta'),-50);
+  assert.equal(metricValue(cell,'forward','delta'),.06);
+});
+
+test('cancelled sweeps do not publish a partial cell',async()=>{
+  const {robot,session,config}=makeRun();
+  const plan=sweepPlan({...presets.quick,duration:2,alpha:.08,repeats:1});
+  const abort=new AbortController();
+  const policy={session,config};
+  await assert.rejects(sweep({robot,base:policy,residual:policy,plan,signal:abort.signal,
+    onProgress:n=>{if(n===1)abort.abort()},onCell:()=>assert.fail('partial result')}),{name:'AbortError'});
 });

@@ -70,10 +70,19 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
   const needsPreview = () => (requirePolicyPreview || requireScenePreview) && !latest;
   let sceneRevision = 0;
   let lastDraw = -Infinity;
-  const benchmark = initBenchmarkPanel({
-    refreshPolicy: refreshControls,
-    async getPolicy(choice, signal) {
+  async function getPolicy(choice, signal) {
+      if (Array.isArray(choice)) {
+        const { model, mapping } = selectPolicyFiles(choice);
+        if (!mapping) throw new Error('请同时选择 .onnx 和映射 .json。');
+        const config = await readPolicyMapping(mapping);
+        await ensureBase(config);
+        const { openOnnx } = await import('./policy-runtime.js');
+        const bytes = new Uint8Array(await model.arrayBuffer());
+        signal.throwIfAborted();
+        return { session: await openOnnx(bytes), name: model.name, config, basePolicy, owned: true };
+      }
       if (choice === "current") {
+        if (!session) throw new Error('请先在策略面板中导入策略。');
         const config = readConfig();
         await ensureBase(config);
         return { session, name: $("policy-filename").textContent, config, basePolicy, commands: new Map(commandValues) };
@@ -83,8 +92,8 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
       const [bytes, { openOnnx }] = await Promise.all([readExample(example, signal), import("./policy-runtime.js")]);
       signal.throwIfAborted();
       return { session: await openOnnx(bytes), name: example.name, config: example.config, basePolicy, owned: true };
-    },
-  });
+  }
+  const benchmark = initBenchmarkPanel({ refreshPolicy: refreshControls, getPolicy });
 
   function report(text, error = false) {
     status.textContent = text;
@@ -95,6 +104,8 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
     const available = canUseRobot();
     const busy = loading || previewing || inferring || benchmark.busy;
     const editable = !active && !busy;
+    $('sweep-open').disabled = busy || !available;
+    $('sweep-open').title = busy ? '请等待当前策略操作结束' : 'Go2 鲁棒性热力图（打开后暂停主场景）';
     const robot = available ? getRobot() : undefined;
     const canUseStance = Boolean(robot && stanceJoints.every(name => robot.joints.some(joint => joint.named && joint.scalar && joint.name === name))
       && stanceConfig.action.names.every(name => robot.actuators.some(actuator => actuator.named && actuator.name === name)));
@@ -413,6 +424,8 @@ export function initPolicyPanel({ getRobot, canUseRobot, startPhysics, pausePhys
 
   return {
     get active() { return Boolean(active); },
+    getPolicy,
+    get currentName() { return session && $("policy-filename").textContent; },
     get busy() { return loading || previewing || inferring || benchmark.busy; },
     loadArtifact(bytes, name, config) { benchmark.showDebug(); return load(() => bytes, name, { config }); },
     get decimation() { return active?.mapping.decimation; },

@@ -196,6 +196,15 @@ export function createRobotModel(mj, source, loadModel = source.loadModel) {
         mj.mj_forward(model, data);
       },
       reset() { perturbation.clear(); reset(); },
+      // Own both the model and its MjData: an experiment survives a change of
+      // workbench state without sharing actuators, applied forces or warm starts.
+      fork() {
+        const copy = createRobotModel(mj, source, () => new mj.MjModel(model));
+        try {
+          if (terrain) copy.setTerrain(terrain);
+          return copy;
+        } catch (error) { copy.dispose(); throw error; }
+      },
       captureState() {
         snapshotBuffer ??= new mj.DoubleBuffer(stateSize);
         mj.mj_getState(model, data, snapshotBuffer, integrationState);

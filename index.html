@@ -70,6 +70,7 @@
                     <button type="button" class="reset-button" data-scene="props" aria-pressed="false" hidden>道具交互</button>
                   </div>
                   <div class="scene-library">
+                    <button type="button" class="reset-button" id="scene-visual-open" aria-haspopup="dialog" aria-controls="layout-editor">三维编辑器</button>
                     <button type="button" class="reset-button primary-button" id="scene-import" aria-haspopup="dialog" aria-controls="custom-scene"><span id="scene-import-label">导入自创场景</span></button>
                     <button type="button" class="reset-button" id="scene-remove" hidden>移除场景</button>
                     <p class="small-label" id="scene-layer-info" hidden></p>
@@ -102,7 +103,11 @@
               <button type="button" data-interaction="push" aria-pressed="false">推动</button>
               <button type="button" data-interaction="grab" aria-pressed="false" title="在道具交互场景抓取道具" hidden disabled>抓取</button>
             </div>
-            <div class="view-tools" role="group" aria-label="场景视角">
+            <div class="view-tools" role="group" aria-label="视图与实验">
+              <div class="lab-access" role="group" aria-label="实验工具">
+                <button id="open-duel" type="button" aria-haspopup="dialog" aria-controls="duel" disabled>双屏实验</button>
+                <button id="trail-toggle" type="button" aria-pressed="false" disabled>轨迹</button>
+              </div>
               <button id="robot-fit" class="reset-button" type="button" disabled>重置视角</button>
               <button id="robot-bottom" class="reset-button" type="button" disabled>底视图</button>
               <button id="scene-settings-toggle" class="reset-button settings-toggle" type="button" aria-expanded="false" aria-controls="scene-settings"><span class="settings-icon" aria-hidden="true"></span>视图设置</button>
@@ -110,6 +115,9 @@
                 <label class="interaction-strength">施力上限 <input id="scene-strength" type="range" min="5" max="120" value="55" step="5"><output for="scene-strength" id="scene-strength-value">55 N</output></label>
                 <label class="check"><input id="scene-follow" type="checkbox"> 跟随镜头</label>
                 <label class="check"><input id="robot-collisions" type="checkbox"> 高亮碰撞几何</label>
+                <label class="compact-field">轨迹对象<select id="trail-body"></select></label>
+                <label class="check" id="trail-feet-label"><input id="trail-feet" type="checkbox" checked> 标记 Go2 落脚点</label>
+                <div class="scene-actions"><button id="trail-clear" type="button" class="reset-button">清空轨迹</button><button id="trail-export" type="button" class="reset-button" disabled>轨迹 CSV</button></div>
               </div>
             </div>
           </div>
@@ -237,6 +245,7 @@
           <div class="trace-modes policy-modes" role="group" aria-label="策略工具" data-for-panel="policy-panel" hidden>
             <button id="policy-debug-tab" type="button" aria-pressed="true" aria-controls="policy-debug">调试</button>
             <button id="benchmark-tab" type="button" aria-pressed="false" aria-controls="benchmark-panel">批量评测</button>
+            <button id="sweep-open" type="button" aria-haspopup="dialog" aria-controls="sweep-dialog" title="Go2 鲁棒性热力图">热力图</button>
           </div>
           <div class="trace-modes" role="group" aria-label="关节曲线模式" data-for-panel="trace-panel" hidden>
             <button id="trace-single" type="button" aria-pressed="true" aria-controls="trace-recording">录制</button>
@@ -533,7 +542,7 @@
             <button type="submit" class="reset-button" id="scene-add-object">加入场景源码</button>
           </form>
         </details>
-        <div class="scene-source-label"><label for="scene-xml">场景源码 · MJCF</label><button id="scene-restore" class="reset-button" type="button" hidden>恢复已应用版本</button></div>
+        <div class="scene-source-label"><label for="scene-xml">场景源码 · MJCF</label><button id="scene-edit-draft" class="reset-button" type="button">三维编辑</button><button id="scene-restore" class="reset-button" type="button" hidden>恢复已应用版本</button></div>
         <textarea id="scene-xml" rows="10" spellcheck="false" aria-describedby="scene-format"></textarea>
         <p id="scene-format" class="small-label">单个 XML，最多 1 MB，仅在本机读取。坐标单位为米，Z 轴朝上。使用 box 时，size 是三个方向的半长。</p>
         <p id="custom-scene-status" role="status" class="panel-status"></p>
@@ -544,6 +553,10 @@
         <div class="scene-complete"><span class="small-label">包含机器人、网格或多个文件？</span><button type="button" id="scene-complete-import" class="reset-button">导入完整场景</button></div>
       </div>
     </dialog>
+    <dialog class="lab-dialog" id="layout-editor" aria-labelledby="layout-title"></dialog>
+    <dialog class="lab-dialog" id="duel" aria-labelledby="duel-title"></dialog>
+    <dialog class="lab-dialog" id="sweep-dialog" aria-labelledby="sweep-title"></dialog>
+    <dialog class="lab-dialog" id="sweep-replay" aria-labelledby="replay-title"></dialog>
     <dialog id="import-panel" class="import-panel" aria-labelledby="import-title">
       <header class="tool-heading">
         <h2 id="import-title" tabindex="-1">模型导入与资源管理</h2>

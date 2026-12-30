@@ -1,4 +1,10 @@
 import { createRobotView } from "./robot-view.js";
+import { Box, Columns2, Route } from 'lucide';
+import { icon } from './lab-stage.js';
+import { initLayoutEditor } from './layout-editor.js';
+import { initDuel } from './duel.js';
+import { initSweep } from './sweep-panel.js';
+import { initWorkbenchTrail } from './motion-trail.js';
 import { createRobotModel, getEngine } from "./robot-model.js";
 import { physicsWasmUrl } from "./model-compilation.js";
 import { openModelFiles, prepareModelFiles } from "./model-files.js";
@@ -186,7 +192,8 @@ export function initWorkbench() {
     },
   }) : undefined;
   const editor = initModelEditor(getSource => loadModel($("robot-name").textContent, getSource, { fromEditor: true }));
-  initSceneLibrary({
+  const trail = initWorkbenchTrail(view);
+  const library = {
     getTarget: () => !pending && activeSource ? { source: activeSource, title: $("robot-name").textContent,
       scene: sceneLabels[activeScene], layer: activeLayer, hasTerrain: Boolean(current.customTerrain || savedTerrain) } : null,
     closeMenu() { showSceneMenu(false); sceneToggle.focus(); },
@@ -200,7 +207,47 @@ export function initWorkbench() {
       });
       if (!source) throw new Error('场景加载已取消。');
     },
+  };
+  function pauseForLab() {
+    partDemo.stop(); recorder.stopPlayback(); setRunning(false);
+    if (follow) follow.checked = false;
+    view.cancelInteraction(); showSceneMenu(false); showSceneSettings(false);
+  }
+  initSweep({ getPolicy: policy.getPolicy, pause: pauseForLab });
+  async function freshRobot(source, signal) {
+    const [mj, load] = await Promise.all([getEngine(), source.prepareModel?.(signal)]);
+    signal.throwIfAborted();
+    return createRobotModel(mj, source, load);
+  }
+  const duel = initDuel({policy, async getScene(signal) {
+    if (current.policyPreset === 'go2') {
+      const terrain = current.terrain;
+      const settings = terrain && current.customTerrain ? ` · ${terrain.slope}° · μ ${terrain.friction ?? '默认'}` : '';
+      return {robot:current.fork(), title:`Go2 · ${sceneName()}${settings}`};
+    }
+    const base = getGo2Source('flat');
+    const source = activeLayer ? await mergeLayer(base,activeLayer) : base;
+    return {robot:await freshRobot(source,signal),title:`独立 Go2 · ${activeLayer?.name ?? '基础场景'}`};
+  }});
+  function openRace() {
+    if (pending || !current) return;
+    pauseForLab();
+    if (policy.busy) { sceneFeedback.textContent='请等待策略加载或评测完成后再开始双屏实验。'; return; }
+    sceneFeedback.textContent='';duel();
+  }
+  const editLayout = initLayoutEditor({
+    apply: library.apply, openRace,
+    prepare: (target, signal) => freshRobot(target.source,signal),
   });
+  initSceneLibrary({...library, editDraft(target,text,write) {pauseForLab();editLayout(target,text,write);}});
+  icon($('scene-visual-open'), Box);
+  $('scene-visual-open').onclick = () => {
+    pauseForLab();
+    sceneToggle.focus();
+    editLayout(library.getTarget());
+  };
+  icon($('open-duel'),Columns2);icon($('trail-toggle'),Route);
+  $('open-duel').onclick=openRace;
 
   const setReport = message => { $("ros-report").textContent = message; };
   const bridge = __LAB_BUILD__ ? createRosBridge({
@@ -267,6 +314,7 @@ export function initWorkbench() {
         view.cancelInteraction();
         trace.comparison.invalidate();
         current.setTerrain(terrain);
+        trail.clear();
         trace.finish("场景参数已修改，录制已停止。");
         policy.modelChanged({ sceneChange: true });
         refreshPose();
@@ -287,6 +335,7 @@ export function initWorkbench() {
       const previousTerrain = current.terrain;
       trace.comparison.invalidate();
       current.restoreState(item);
+      trail.clear();
       if (!sameTerrain(previousTerrain, current.terrain)) policy.modelChanged({ sceneChange: true });
       trace.finish("已恢复快照，录制已停止。");
       speed = item.speed;
@@ -367,6 +416,7 @@ export function initWorkbench() {
     $("robot-focus").disabled = pending || selectedBody == null;
     $("scene-follow").disabled = !current || pending;
     sceneToggle.disabled = !current || pending;
+    $('open-duel').disabled = $('scene-visual-open').disabled = !current || pending;
     $("scene-preset-name").textContent = sceneName();
     sceneToggle.title = sceneName();
     $("scene-import").disabled = pending;
@@ -408,6 +458,7 @@ export function initWorkbench() {
     sceneTime.textContent = `${format(data.time)} s`;
     sceneContacts.textContent = String(data.ncon);
     monitor.update(current, isolatedBodies, updateInspector);
+    trail.update();
     if (updateInspector) {
       for (const { row, joint, setValue } of jointRows) {
         if (!row.hidden) setValue(data.qpos[joint.position]);
@@ -740,6 +791,7 @@ export function initWorkbench() {
       current = next;
       activeSource = source;
       activeLayer = layer;
+      trail.bind(current);
       if (!fromEditor) {
         activeKey = key;
         activePreset = preset;
@@ -873,6 +925,7 @@ export function initWorkbench() {
     if (follow) follow.checked = false;
     view.cancelInteraction();
     current.reset();
+    trail.clear();
     trace.finish("仿真已复位，录制已停止。");
     for (const { actuator, setValue } of actuatorRows) setValue(current.data.ctrl[actuator.id]);
     refreshPose();
@@ -955,6 +1008,7 @@ export function initWorkbench() {
   }
   modeButtons.forEach(button => button.addEventListener("click", () => setInteractionMode(button.dataset.interaction)));
   window.addEventListener("keydown", event => {
+    if (document.querySelector('dialog[open]')) return;
     if (event.repeat || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey
       || event.target.closest?.("input, select, textarea, button, a, summary, [contenteditable]")) return;
     const button = { Space: runButton, KeyR: resetButton, Period: stepButton }[event.code];

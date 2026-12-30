@@ -204,12 +204,12 @@ h1, h2, h3, h4, p, dl, dd { margin: 0; }
 }
 .scene-identity h2 { font-size: clamp(24px, 2.15vw, 33px); font-weight: 560; letter-spacing: -.035em; line-height: 1.1; overflow-wrap: anywhere; }
 #robot-counts { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
-.scene-interaction { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 9px; min-width: 0; }
+.scene-interaction { display: flex; flex: 1 1 auto; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end; gap: 9px; min-width: 0; }
 .interaction-modes, .trace-modes { display: flex; gap: 2px; padding: 3px; background: var(--navy); border: 1px solid var(--soft-line); border-radius: 8px; }
 :is(.interaction-modes, .trace-modes) button { min-width: 47px; min-height: 32px; padding: 3px 8px; background: transparent; border: 1px solid transparent; border-radius: var(--control-radius); color: var(--muted); white-space: nowrap; }
 :is(.interaction-modes, .trace-modes) button:hover:enabled { color: var(--ink); background: var(--panel); }
 :is(.interaction-modes, .trace-modes) button[aria-pressed="true"] { color: var(--accent); border-color: #566547; background: var(--tint); }
-.view-tools { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.view-tools { position: relative; display: grid; grid-template-columns: repeat(3, auto); align-items: center; gap: 6px 5px; }
 .view-tools .reset-button { min-height: 38px; padding-inline: 9px; }
 .settings-icon { width: 12px; height: 9px; background: linear-gradient(currentColor, currentColor) 0 1px / 12px 1px no-repeat, linear-gradient(currentColor, currentColor) 0 6px / 12px 1px no-repeat; position: relative; }
 .settings-icon::before, .settings-icon::after { content: ""; position: absolute; top: 0; left: 3px; width: 2px; height: 4px; background: currentColor; }
@@ -629,8 +629,16 @@ textarea { display: block; width: 100%; padding: 8px; resize: vertical; font: 13
 }
 
 @media (max-width: 1190px) {
-  .scene-interaction { justify-content: space-between; }
   .ros-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Keep the two rows of view controls beside the title when the full toolbar wraps. */
+@media (min-width: 961px) and (max-width: 1190px) and (min-height: 601px),
+       (min-width: 646px) and (max-width: 960px) and (min-height: 741px) {
+  .scene-header { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 8px; }
+  .scene-header .scene-interaction { display: contents; }
+  .interaction-modes { grid-area: 2 / 1; justify-self: start; }
+  .view-tools { grid-area: 1 / 2 / 3 / 3; align-self: end; }
 }
 
 @media (max-width: 960px), (max-height: 600px) {
@@ -685,7 +693,7 @@ textarea { display: block; width: 100%; padding: 8px; resize: vertical; font: 13
   .scene-interaction { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .interaction-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .interaction-modes button { min-width: 0; }
-  .view-tools { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .view-tools { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .view-tools .reset-button { padding-inline: 3px; }
   .robot-viewport { height: clamp(270px, 42svh, 380px); }
   .scene-caption { left: 15px; bottom: 15px; }
@@ -767,7 +775,8 @@ textarea { display: block; width: 100%; padding: 8px; resize: vertical; font: 13
   .scene-readouts > div { padding-inline: 5px; }
   .scene-readouts > div:first-child { padding-inline-start: 0; border: 0; }
   .scene-interaction { grid-area: 3 / 1 / 4 / -1; display: flex; justify-content: space-between; padding: 6px var(--pane-inset); }
-  .interaction-modes, .view-tools { display: flex; margin: 0; }
+  .interaction-modes { display: flex; margin: 0; }
+  .view-tools { grid-template-columns: repeat(3, auto); margin: 0 0 0 auto; }
   #scene-settings { top: auto; bottom: calc(100% + 8px); }
 }
 

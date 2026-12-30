@@ -5,6 +5,13 @@ import { getEngine, createRobotModel } from "./robot-model.js";
 import { physicsWasmUrl } from "./model-compilation.js";
 import { downloadFile } from "./download.js";
 
+export async function loadBenchmarkRobot(signal) {
+  const scene = getGo2Source('flat');
+  const [mj, load] = await Promise.all([getEngine({ locateFile: () => physicsWasmUrl }), scene.prepareModel(signal)]);
+  signal.throwIfAborted();
+  return createRobotModel(mj, scene, load);
+}
+
 export function initBenchmarkPanel({ getPolicy, refreshPolicy }) {
   const $ = id => document.getElementById(id);
   const panel = $("benchmark-panel");
@@ -105,10 +112,7 @@ export function initBenchmarkPanel({ getPolicy, refreshPolicy }) {
       policy = await getPolicy(source.value, signal);
       if (pair.checked) baseline = await getPolicy('walk', signal);
       signal.throwIfAborted();
-      const scene = getGo2Source("flat");
-      const [mj, load] = await Promise.all([getEngine({ locateFile: () => physicsWasmUrl }), scene.prepareModel(signal)]);
-      signal.throwIfAborted();
-      robot = createRobotModel(mj, scene, load);
+      robot = await loadBenchmarkRobot(signal);
       const trials = [];
       for (const item of baseline ? [baseline, policy] : [policy]) {
         const role = item === baseline ? 'base' : 'candidate';

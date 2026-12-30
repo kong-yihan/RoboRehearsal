@@ -2,7 +2,7 @@ import { createElement, Download, FolderOpen, Play, Upload } from 'lucide';
 import { appendObject, maxSceneBytes, readLayer, sceneTemplates } from './custom-scene.js';
 import { downloadFile } from './download.js';
 
-export function initSceneLibrary({ getTarget, apply, closeMenu, openPackage }) {
+export function initSceneLibrary({ getTarget, apply, closeMenu, openPackage, editDraft }) {
   const $ = id => document.getElementById(id);
   const dialog = $('custom-scene');
   const xml = $('scene-xml');
@@ -66,6 +66,9 @@ export function initSceneLibrary({ getTarget, apply, closeMenu, openPackage }) {
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
   full.addEventListener('click', () => { dialog.close(); openPackage(); });
   restore.addEventListener('click', () => showText(target.layer.text));
+  $('scene-edit-draft').onclick = () => {
+    if (!busy) editDraft(target, xml.value || sceneTemplates.empty, showText);
+  };
   template.addEventListener('change', () => {
     const key = template.value;
     showText(sceneTemplates[key]);

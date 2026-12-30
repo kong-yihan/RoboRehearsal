@@ -44,15 +44,16 @@ function resetTrial(robot, scene, roll) {
   robot.forward();
 }
 
-export async function evaluateGo2({ robot, session, config, commands, basePolicy, duration, signal, onProgress, suite = 'standard' }) {
+export async function evaluateGo2({ robot, session, config, commands, basePolicy, duration, signal, onProgress,
+  suite = 'standard', grid = suites[suite], record = false }) {
   if (!Number.isInteger(duration) || duration < 2 || duration > 12) throw new Error("每回合时长须为 2 至 12 秒的整数。");
   const base = robot.bodies.find(body => body.name === "base");
   if (!base || robot.policyPreset !== "go2" || !robot.terrainDefaults || robot.terrainDefaults.cubeMass != null) {
     throw new Error("评测需要标准 Go2 基础场景。");
   }
-  const grid = suites[suite];
   const { data, timestep } = robot;
   const totalSteps = Math.round(duration / timestep);
+  const sampleEvery = Math.max(1, Math.round(.02 / timestep));
   const pushStart = Math.round(pushStartSeconds / timestep);
   const pushEnd = Math.round((pushStartSeconds + pushDuration) / timestep);
   const rows = [];
@@ -68,6 +69,8 @@ export async function evaluateGo2({ robot, session, config, commands, basePolicy
       let started, latency;
       let action = new Float32Array(mapping.actionLabels.length);
       const start = baseMetrics(data.qpos, slope);
+      // Replay is opt-in. Copy the MuJoCo views before the next step or reset.
+      const frames = record ? [data.qpos.slice()] : null;
       let pose = start;
       let maxLateral = 0, minAlignment = start.alignment, fell = false;
       const control = () => mapping.control(action, data);
@@ -94,7 +97,9 @@ export async function evaluateGo2({ robot, session, config, commands, basePolicy
         }
         maxLateral = Math.max(maxLateral, Math.abs(pose.lateral - start.lateral));
         minAlignment = Math.min(minAlignment, pose.alignment);
-        if (pose.height < 0.16 || pose.alignment < 0.6) { fell = true; break; }
+        fell = pose.height < 0.16 || pose.alignment < 0.6;
+        if (frames && (fell || (step + 1) % sampleEvery === 0 || step + 1 === totalSteps)) frames.push(data.qpos.slice());
+        if (fell) break;
         if (performance.now() >= deadline) {
           await new Promise(resolve => setTimeout(resolve, 0));
           signal.throwIfAborted();
@@ -102,6 +107,7 @@ export async function evaluateGo2({ robot, session, config, commands, basePolicy
         }
       }
       rows.push({ scenario: scene.id, roll, samples: inference.length,
+        ...(frames && { frames, sampleSeconds: sampleEvery * timestep }),
         p50: percentile(inference, .5), p95: percentile(inference, .95), controlP95: percentile(controlMs, .95),
         seconds: Math.round(data.time / timestep) * timestep, forward: pose.along - start.along, maxLateral,
         peakTilt: Math.acos(Math.max(-1, Math.min(1, minAlignment))) * 180 / Math.PI, fell });

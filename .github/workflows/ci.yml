@@ -40,7 +40,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: browser-screenshots
-          path: runs/custom-scene/*.png
+          path: |
+            runs/custom-scene/*.png
+            runs/lab/*.png
           if-no-files-found: ignore
           retention-days: 7
 

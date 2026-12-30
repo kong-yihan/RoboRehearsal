@@ -29,7 +29,7 @@ function geometryFor(model, index, meshGeometries) {
   }
 }
 
-function createVisual(robot, collisionGroup) {
+export function createVisual(robot, collisionGroup) {
   const { model, data } = robot;
   const group = new THREE.Group();
   // MuJoCo uses +Z up. The outer Workbench scene uses Three.js +Y up.
@@ -322,6 +322,8 @@ export function createRobotView(viewport, onPick, interaction) {
 
   return {
     fit: () => fit(),
+    addOverlay(group) { scene.add(group); render(); },
+    render,
     bottomView: () => fit(true),
     show(robot, collisionGroup) {
       pointer.cancel(false);
