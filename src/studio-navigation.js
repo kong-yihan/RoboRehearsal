@@ -1,4 +1,9 @@
 import { initDebugDrawer } from "./debug-drawer.js";
+import {
+  createElement, Box, Workflow, BrainCircuit, CircleDot, CodeXml, Network, SquareTerminal, CircleQuestionMark,
+  Upload, Layers, MousePointer2, Hand, MousePointerClick, Grab, Scan, ArrowUpFromLine, Settings2,
+  StepForward, RotateCcw, Camera, SlidersHorizontal, ChartSpline, Keyboard, Maximize, Minimize,
+} from "lucide";
 
 const links = [...document.querySelectorAll(".studio-rail a")];
 const importDialog = document.getElementById("import-panel");
@@ -7,6 +12,48 @@ const importHash = `#${importDialog.id}`;
 let drawer;
 let importOpener = importTrigger;
 let restoreImportFocus = false;
+
+function setupTools() {
+  const glyph = (shape, size) => createElement(shape, {
+    width: size, height: size, 'stroke-width': 1.8, 'aria-hidden': 'true',
+  });
+  const navigation = {
+    '#robot-page': Box, '#policy-panel': Workflow, '#training-panel': BrainCircuit, '#clip-panel': CircleDot,
+    '#model-editor': CodeXml, '#ros-panel': Network, '#console-panel': SquareTerminal, '#robot-guide-card': CircleQuestionMark,
+  };
+  for (const link of links) link.prepend(glyph(navigation[link.hash], 21));
+  for (const [selector, shape] of [
+    ['#model-import-toggle', Upload], ['#scene-preset-toggle', Layers],
+    ['[data-interaction="view"]', MousePointer2], ['[data-interaction="pull"]', Hand],
+    ['[data-interaction="push"]', MousePointerClick], ['[data-interaction="grab"]', Grab],
+    ['#robot-fit', Scan], ['#robot-bottom', ArrowUpFromLine], ['#scene-settings-toggle', Settings2],
+    ['#robot-step', StepForward], ['#robot-reset', RotateCcw], ['#snapshot-toggle', Camera],
+    ['#joint-title', SlidersHorizontal], ['#trace-open', ChartSpline], ['.key-guide summary', Keyboard],
+  ]) {
+    const element = document.querySelector(selector);
+    element.prepend(glyph(shape, element.matches('.camera-tool, h2') ? 18 : 16));
+  }
+
+  const fullscreen = document.getElementById('studio-fullscreen');
+  if (!document.fullscreenEnabled) return;
+  function updateFullscreen() {
+    const active = Boolean(document.fullscreenElement);
+    fullscreen.replaceChildren(glyph(active ? Minimize : Maximize, 18));
+    fullscreen.title = active ? '退出全屏' : '进入全屏';
+    fullscreen.setAttribute('aria-label', fullscreen.title);
+  }
+  fullscreen.hidden = false;
+  fullscreen.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await document.documentElement.requestFullscreen();
+    } catch {
+      fullscreen.title = '浏览器不允许切换全屏';
+    }
+  });
+  document.addEventListener('fullscreenchange', updateFullscreen);
+  updateFullscreen();
+}
 
 function showSection(id, { moveFocus = false, scroll = true, opener = importTrigger } = {}) {
   const target = document.getElementById(id);
@@ -50,6 +97,7 @@ export function navigateToStudioSection(id, { moveFocus = true, scroll = true, o
 }
 
 export function initStudioNavigation() {
+  setupTools();
   drawer = initDebugDrawer(navigateToStudioSection);
   for (const link of links) {
     link.addEventListener("click", event => {

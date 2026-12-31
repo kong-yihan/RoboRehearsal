@@ -34,6 +34,7 @@ const $ = id => document.getElementById(id);
 const sceneLabels = { flat: "基础场景", props: "道具交互" };
 const labels = { hinge: "旋转", slide: "直线", ball: "球形", free: "自由" };
 const format = value => Number.isFinite(value) ? value.toFixed(3) : "—";
+const isDemoArm = (source, preset) => preset === "arm" && source.documents.get(source.entry) === demoXml;
 const MAX_CATCH_UP_SECONDS = 0.2;
 const MAX_STEPS_PER_BATCH = 100;
 const MAX_POLICY_STEPS_PER_FRAME = 200;
@@ -66,7 +67,14 @@ function rangeRow(id, name, detail, min, max, onInput) {
   meta.className = "range-unit";
   meta.htmlFor = number.id;
   meta.textContent = detail;
-  label.append(title, number, slider, meta);
+  const limits = document.createElement('span');
+  limits.className = 'range-limits';
+  for (const bound of [min, max]) {
+    const value = document.createElement('span');
+    value.textContent = String(Number(bound.toPrecision(4)));
+    limits.append(value);
+  }
+  label.append(title, number, slider, meta, limits);
   row.append(label);
   slider.addEventListener("input", () => onInput(Number(slider.value)));
   let latest = 0;
@@ -81,6 +89,8 @@ function rangeRow(id, name, detail, min, max, onInput) {
     setValue(current) {
       latest = current;
       slider.value = current;
+      const fraction = max > min ? (slider.valueAsNumber - min) / (max - min) : 0;
+      slider.style.setProperty('--progress', (fraction * 100).toFixed(2) + '%');
       if (document.activeElement !== number) number.value = format(current);
     },
   };
@@ -195,6 +205,7 @@ export function initWorkbench() {
   const trail = initWorkbenchTrail(view);
   const library = {
     getTarget: () => !pending && activeSource ? { source: activeSource, title: $("robot-name").textContent,
+      originalArm: isDemoArm(activeSource, activePreset),
       scene: sceneLabels[activeScene], layer: activeLayer, hasTerrain: Boolean(current.customTerrain || savedTerrain) } : null,
     closeMenu() { showSceneMenu(false); sceneToggle.focus(); },
     openPackage: () => navigateToStudioSection('import-panel'),
@@ -783,7 +794,7 @@ export function initWorkbench() {
       if (request !== revision) return;
       next = createRobotModel(mj, compiled, load);
       if (layerChange && !layer && savedTerrain && next.terrainDefaults) next.setTerrain(savedTerrain);
-      const skipped = view.show(next, source.collisionGroup);
+      const skipped = view.show(next, source.collisionGroup, isDemoArm(source, fromEditor ? activePreset : preset));
       trace.finish("模型或场景已切换，录制已停止。");
       if (!layer) savedTerrain = undefined;
       else if (!activeLayer && current?.customTerrain) savedTerrain = current.terrain;

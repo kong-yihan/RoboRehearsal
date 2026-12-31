@@ -1,8 +1,8 @@
 /* Scene tools share the workbench palette and controls. */
-.lab-access { grid-column:1 / -1; justify-self:end; display:flex; align-items:center; gap:2px; padding:3px; border-radius:8px; background:#10171de8; border:1px solid #46585e; }
+.lab-access { grid-column:1 / -1; justify-self:end; display:flex; align-items:center; gap:2px; padding:3px; border-radius:8px; background:var(--navy); border:1px solid var(--soft-line); }
 .lab-access button { border:0; background:none; color:var(--ink); display:inline-flex; align-items:center; justify-content:center; gap:6px; font-size:13px; min-height:32px; border-radius:5px; padding:4px 10px; }
 .lab-access button:hover:enabled { background:var(--hover); }
-.lab-access button[aria-pressed=true],.lab-dialog [aria-pressed=true] { background:var(--tint); color:var(--accent); border-color:#60794e; }
+.lab-access button[aria-pressed=true],.lab-dialog [aria-pressed=true] { background:var(--tint); color:var(--accent); border-color:var(--accent-line); }
 #scene-visual-open { flex-basis:100%; }
 #trail-body { max-width:145px; }
 #scene-settings { max-height: min(65dvh,360px); overflow:auto; }
@@ -24,7 +24,7 @@ body:has(.lab-dialog[open]) { overflow:hidden; }
 .lab-dialog input[type=color] { display:block; height:var(--control-height); padding:3px; border:1px solid var(--line); border-radius:6px; background:var(--input); cursor:pointer; }
 .lab-dialog label:not(.check,.file-button) { display:grid; align-content:start; gap:5px; min-width:0; color:var(--muted); font-size:12px; }
 .lab-dialog .panel-status { margin:0; }
-.lab-stage { position:relative; isolation:isolate; min-width:0; min-height:0; overflow:hidden; background:radial-gradient(ellipse at 50% 30%,#293a40,#182124 90%); }
+.lab-stage { position:relative; isolation:isolate; min-width:0; min-height:0; overflow:hidden; background:radial-gradient(ellipse at 50% 30%,#29394c,#17212d 90%); }
 .lab-stage canvas { display:block; position:absolute; inset:0; width:100%; height:100%; touch-action:none; cursor:grab; }
 .lab-stage canvas:active { cursor:grabbing; }
 .lab-fields { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }

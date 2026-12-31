@@ -67,10 +67,10 @@ export function createStage(container, label) {
     grid.position.z = 0.006;
   }
   setSlope(0);
-  function show(robot, collisionGroup) {
+  function show(robot, collisionGroup, originalArm) {
     visual?.group.removeFromParent();
     visual?.dispose();
-    visual = createVisual(robot, collisionGroup);
+    visual = createVisual(robot, collisionGroup, originalArm);
     visual.group.rotation.x = 0;
     visual.update();
     scene.add(visual.group);
