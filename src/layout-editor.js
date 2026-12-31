@@ -222,7 +222,9 @@ export function initLayoutEditor({ prepare, apply, openRace }) {
       $('color').value = '#' + item.color.getHexString();
       $('free').checked = item.free;
       $('mass').disabled = !item.free;
-      $('mass').value = item.geom.getAttribute('mass') ?? 0.5;
+      $('mass').value = item.geom.getAttribute('mass')?.trim() ?? '';
+      $('mass').placeholder = '自动';
+      $('mass').required = false;
       $('mu').value = item.geom.getAttribute('friction')?.trim().split(/\s+/)[0] ?? '';
       $('mu').placeholder = '默认';
       $('mu').required = false;
@@ -384,13 +386,15 @@ export function initLayoutEditor({ prepare, apply, openRace }) {
         const rgb = new THREE.Color(el.value).toArray().map(round);
         obj.geom.setAttribute('rgba', [...rgb, obj.opacity].join(' '));
       } else if (el === $('mu')) {
-        const friction = (obj.geom.getAttribute('friction') || '1 0.005 0.0001').split(/\s+/);
+        const friction = (obj.geom.getAttribute('friction')?.trim() || '1 0.005 0.0001').split(/\s+/);
         if (el.value) {
           friction[0] = el.value;
           obj.geom.setAttribute('friction', friction.join(' '));
         } else obj.geom.removeAttribute('friction');
-      } else if (el === $('mass')) obj.geom.setAttribute('mass', el.value);
-      else if (el === $('free')) {
+      } else if (el === $('mass')) {
+        if (el.value) obj.geom.setAttribute('mass', el.value);
+        else obj.geom.removeAttribute('mass');
+      } else if (el === $('free')) {
         const doc = obj.geom.ownerDocument;
         if (el.checked) {
           if (obj.element === obj.geom) {
@@ -403,9 +407,10 @@ export function initLayoutEditor({ prepare, apply, openRace }) {
             obj.geom.replaceWith(body);
             body.append(obj.geom);
             obj.element = body;
+            // Only a newly created body without its own mass or density needs the editor default.
+            if (!obj.geom.matches('[mass],[density]')) obj.geom.setAttribute('mass', '0.5');
           }
           obj.element.prepend(doc.createElement('freejoint'));
-          obj.geom.setAttribute('mass', $('mass').value);
         } else obj.element.querySelector('freejoint,joint').remove();
       } else {
         const triple = prefix => ['X', 'Y', 'Z'].map(axis => $(prefix + axis).valueAsNumber);

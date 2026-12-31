@@ -14,6 +14,7 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
   let position = 0;
   let lastTick = 0;
   let blocking = false;
+  let importRevision = 0;
 
   const duration = () => clip?.frames.at(-1).time ?? 0;
   const playable = () => Boolean(clip && matchNames(clip.joints) > 0);
@@ -82,6 +83,8 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
   function beginRecording(readPart) {
     const source = readPart ? "model" : sourceSelect.value;
     if (blocking || playback || recording || !canRecord(source)) return;
+    // A previous file read must not replace a newly recorded clip, even after Stop.
+    importRevision++;
     if (readPart) sourceSelect.value = "model";
     const read = readPart ?? readModel;
     const started = performance.now();
@@ -156,17 +159,19 @@ export function initPoseRecorder({ canRecord, readModel, matchNames, applyPose, 
     const file = event.target.files[0];
     event.target.value = "";
     if (!file) return;
+    const revision = ++importRevision;
     try {
       if (file.size > 20 * 1024 * 1024) throw new Error("姿态文件须小于 20 MB。");
-      const next = validateClip(JSON.parse(await file.text()));
-      if (recording) return;
+      const text = await file.text();
+      if (revision !== importRevision || recording) return;
+      const next = validateClip(JSON.parse(text));
       stopPlayback();
       clip = next;
       position = 0;
       reportMatches("已导入");
       refreshControls();
     } catch (error) {
-      report(`导入失败。${error.message}`, true);
+      if (revision === importRevision) report(`导入失败。${error.message}`, true);
     }
   });
   refreshControls();

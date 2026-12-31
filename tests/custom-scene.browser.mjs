@@ -5,6 +5,64 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { sceneTemplates } from '../src/custom-scene.js';
 
+async function checkModelIncludes(page) {
+  const el = id => page.locator('#' + id);
+  const main = '<mujoco model="多文件模型"><worldbody><geom type="box" size=".1 .1 .1"/><include file="part.xml"/></worldbody></mujoco>';
+  const part = size => `<mujocoinclude><geom type="sphere" size="${size}"/></mujocoinclude>`;
+  const xml = (name, text) => ({ name, mimeType: 'application/xml', buffer: Buffer.from(text) });
+  await el('model-import-toggle').click();
+  await el('model-files').setInputFiles([xml('main.xml', main), xml('part.xml', part('.1'))]);
+  await page.waitForFunction(() => document.getElementById('robot-name').textContent === '多文件模型');
+  await el('model-import-close').click();
+  await page.locator('a[href="#model-editor"]').click();
+  const select = name => el('source-file').selectOption(name);
+  async function apply(text) {
+    await el('model-source').fill(text);
+    await el('source-apply').click();
+    await page.waitForSelector('#model-source:enabled');
+    assert.equal(await el('source-status').getAttribute('data-error'), 'false', await el('source-status').textContent());
+  }
+  await select('part.xml');
+  await apply(part('.2'));
+  await el('model-source').fill(part('.3'));
+  await select('main.xml');
+  await apply(main.replace('<include file="part.xml"/>', ''));
+  assert.equal(await page.locator('#source-file option').count(), 1);
+  await apply(main);
+  await select('part.xml');
+  assert.equal(await el('model-source').inputValue(), part('.3'));
+  await el('source-revert').click();
+  assert.equal(await el('model-source').inputValue(), part('.2'));
+}
+
+async function checkClipImports(input) {
+  const clip = time => JSON.stringify({ version: 1, source: 'model', joints: ['elbow'],
+    frames: [{ time: 0, positions: [0] }, { time, positions: [0.5] }] });
+  function selectFile() {
+    const read = Promise.withResolvers();
+    const files = new DataTransfer();
+    files.items.add(new File(['{}'], 'pose.json'));
+    input.files = files.files;
+    input.files[0].text = () => read.promise;
+    input.dispatchEvent(new Event('change'));
+    return read;
+  }
+  const first = selectFile(), second = selectFile();
+  second.resolve(clip(2));
+  await second.promise;
+  first.resolve(clip(9));
+  await first.promise;
+  const duration = document.getElementById('clip-seek').max;
+
+  const late = selectFile();
+  const record = document.getElementById('clip-record');
+  record.click();
+  record.click();
+  late.resolve(clip(4));
+  await late.promise;
+  return [duration, document.getElementById('clip-badge').textContent];
+}
+
 const { chromium } = await import(process.env.PLAYWRIGHT_CORE_PATH
   ? pathToFileURL(process.env.PLAYWRIGHT_CORE_PATH).href : 'playwright-core');
 const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, chromiumSandbox: true,
@@ -41,6 +99,7 @@ try {
     try {
       await page.goto(offline ? pathToFileURL('dist-single/index.html').href : server.resolvedUrls.local[0]);
       await page.waitForSelector('#scene-preset-toggle:enabled');
+      assert.deepEqual(await el('clip-file').evaluate(checkClipImports), ['2', '1 帧']);
       await click('scene-preset-toggle');await shot('menu');await click('scene-import');await shot('dialog');
       const download = page.waitForEvent('download');
       await click('scene-export');
@@ -117,6 +176,7 @@ try {
       await open();
       await el('scene-xml').fill('<mujoco model="旋转平台"><compiler angle="degree"/><worldbody><geom type="plane" size="0 0 .1"/><body pos="1 0 .1" euler="0 0 90"><geom type="box" size=".2 .3 .1"/></body></worldbody></mujoco>');
       await apply('旋转平台');
+      if (!offline) await checkModelIncludes(page);
       assert.deepEqual(errors,[]);
       console.log(mode, 'import, rejection, merge, simulation, residual control and restore passed');
     } catch(error) {
