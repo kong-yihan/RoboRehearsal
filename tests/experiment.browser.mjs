@@ -14,7 +14,8 @@ const out = 'runs/lab/';
 mkdirSync(out, { recursive: true });
 let server;
 try {
-  server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } });
+  // Exercise the production build under the GitHub Pages project path.
+  server = await preview({ base: '/RoboRehearsal/', preview: { host: '127.0.0.1', port: 0, open: false } });
   for (const offline of [false, true]) {
     const mode = offline ? 'offline' : 'web';
     const page = await browser.newPage({
@@ -36,6 +37,13 @@ try {
     const has = (id, s) =>
       page.waitForFunction(([id, s]) => document.getElementById(id).textContent.includes(s), [id, s]);
     const ready = id => page.waitForFunction(id => !document.getElementById(id).disabled, id);
+    // Software rendering on CI can take much longer than the simulated duration.
+    const waitForDuel = () =>
+      page.waitForFunction(() => {
+        const status = document.getElementById('duel-status');
+        if (status.dataset.error === 'true') throw new Error(status.textContent);
+        return status.textContent.includes('任务结束');
+      }, null, { timeout: 120000 });
     const fill = async (id, v) => {
       await el(id).fill(String(v));
       await el(id).blur();
@@ -189,7 +197,7 @@ try {
       );
       await el('duel-rate').selectOption('5');
       await click('duel-run');
-      await has('duel-status', '任务结束');
+      await waitForDuel();
       const final = await stamp('#race-view-A canvas', 'done');
       assert.ok(final.filter((v, i) => v !== initial[i]).length > 200);
       const scores = await save('duel-export', 'results.csv');
@@ -210,7 +218,7 @@ try {
         await fill('task-duration', 1);
         await el('task-rounds').selectOption('3');
         await click('duel-run');
-        await has('duel-status', '任务结束');
+        await waitForDuel();
         const data = await save('duel-export', 'rounds.csv');
         assert.equal(data.match(/超时/g)?.length, 6);
       }
