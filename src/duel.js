@@ -339,6 +339,7 @@ export function initDuel({ getScene, policy }) {
     render(ctx);
   }
   function render(ctx) {
+    ctx.sinceDraw = 0;
     for (const p of ctx.panes) {
       const s = p.runner.score;
       for (const obj of p.route.children)
@@ -387,7 +388,9 @@ export function initDuel({ getScene, policy }) {
     if (state !== ctx || ctx.mode !== 'running' || ctx.inFlight) return;
     ctx.inFlight = true;
     try {
-      ctx.carry = Math.min(0.14, ctx.carry + (Math.max(0, time - ctx.last) / 1000) * Number($('duel-rate').value));
+      const rate = Number($('duel-rate').value);
+      const frameMs = Math.max(0, time - ctx.last);
+      ctx.carry = Math.min(0.14, ctx.carry + (frameMs / 1000) * rate);
       ctx.last = time;
       const dt = ctx.panes[0].robot.timestep,
         until = performance.now() + 13;
@@ -404,6 +407,7 @@ export function initDuel({ getScene, policy }) {
           pane.trail.add(s.time, ...pane.robot.data.qpos.subarray(0, 3), s.result !== '进行中');
         }
         ctx.carry -= dt;
+        ctx.sinceDraw += dt;
         if (ctx.panes.every(p => p.runner.score.result !== '进行中')) {
           render(ctx);
           finishRound(ctx);
@@ -421,7 +425,9 @@ export function initDuel({ getScene, policy }) {
         }
         if (ctx.mode !== 'running') break;
       }
-      render(ctx);
+      // Avoid saturating software WebGL with nearly identical pairs of frames.
+      // Keep every physics/trajectory sample and always draw pauses and round ends.
+      if (ctx.sinceDraw > 0 && (ctx.carry < dt || ctx.sinceDraw >= rate / 90 || ctx.mode === 'paused')) render(ctx);
     } catch (error) {
       if (state === ctx) {
         releasePolicies(ctx);
