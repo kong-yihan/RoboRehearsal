@@ -24,7 +24,15 @@ npm run dev
 | `npm test` | 运行 JavaScript 单元测试。 |
 | `npm run test:browser` | 先运行两种构建，再将环境变量 `CHROME_PATH` 设为 Chrome 可执行文件路径，测试网页版、离线版、驾驶和手机工作台。 |
 
-打开或更新拉取请求、向 `main` 推送代码时，GitHub Actions 会运行 [Tests 工作流](.github/workflows/ci.yml)。也可在 Actions 页面手动运行。前端任务使用 Node.js 24，浏览器测试失败时会保留截图 7 天。另一项任务使用 Windows 和 Python 3.12，按[训练指南](training/README.md)运行仿真环境和 Go2 零残差回归测试，不启动训练。
+## 自动构建与 GitHub Pages
+
+打开或更新拉取请求、向 `main` 推送代码时，GitHub Actions 会运行 [Tests and GitHub Pages 工作流](.github/workflows/ci.yml)。前端任务使用 Node.js 24，浏览器测试失败时会保留截图 7 天。另一项任务使用 Windows 和 Python 3.12，按[训练指南](training/README.md)运行仿真环境和 Go2 零残差回归测试，不启动训练。
+
+首次发布前，请仓库管理员在 **Settings → Pages → Build and deployment → Source** 选择 **GitHub Actions**。Pages 尚未启用时，工作流会跳过部署。
+
+启用后，每次向 `main` 推送代码都会触发自动发布。前端和 Python 测试全部通过后，工作流将已测试的 `dist/` 部署到 GitHub Pages。拉取请求只构建和测试。站点地址见工作流中的 **Deploy to GitHub Pages** 任务。
+
+如果在合并后才启用 Pages，或需要重新发布，打开 **Actions → Tests and GitHub Pages → Run workflow**，选择 `main` 运行即可。
 
 ## 模型与场景
 

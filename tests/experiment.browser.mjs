@@ -14,7 +14,8 @@ const out = 'runs/lab/';
 mkdirSync(out, { recursive: true });
 let server;
 try {
-  server = await preview({ preview: { host: '127.0.0.1', port: 0, open: false } });
+  // Exercise the production build under the GitHub Pages project path.
+  server = await preview({ base: '/RoboRehearsal/', preview: { host: '127.0.0.1', port: 0, open: false } });
   for (const offline of [false, true]) {
     const mode = offline ? 'offline' : 'web';
     const page = await browser.newPage({
