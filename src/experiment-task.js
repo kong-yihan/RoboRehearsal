@@ -17,6 +17,9 @@ export const defaultTask = {
   pushTime: 0.15,
 };
 const rolls = [0, -1.5, 1.5, -3, 3];
+const timeTolerance = 1e-9;
+const withinGate = (x, y, [cx, cy], radius) => Math.hypot(x - cx, y - cy) <= radius + 1e-9;
+
 export function validateTask(input) {
   function range(value, lo, hi, label) {
     if (!Number.isFinite(value) || value < lo || value > hi) throw new Error(`${label}须在 ${lo} 到 ${hi} 之间。`);
@@ -36,14 +39,14 @@ export function validateTask(input) {
   const radius = range(input.radius, 0.03, 2, '判定半径');
   for (const [i, gate] of gates.entries()) {
     const prev = i ? gates[i - 1] : start;
-    if (Math.hypot(gate[0] - prev[0], gate[1] - prev[1]) <= radius)
+    if (withinGate(prev[0], prev[1], gate, radius))
       throw new Error('相邻路线点的中心距离必须大于判定半径。');
   }
   const duration = range(input.duration, 1, 30, '时限');
   const push = range(input.push, -120, 120, '侧推力');
   const pushAt = range(input.pushAt, 0, 30, '施力时刻');
   const pushTime = range(input.pushTime, 0.01, 3, '持续时间');
-  if (push && pushAt + pushTime > duration + 1e-9) throw new Error('施力结束时间不能超过时限。');
+  if (push && pushAt + pushTime > duration + timeTolerance) throw new Error('施力结束时间不能超过时限。');
   return {
     version: 1,
     name: input.name.trim(),
@@ -65,12 +68,16 @@ export function segmentDistance(x, y, [a, b], [c, d]) {
   return Math.hypot(x - a - t * dx, y - b - t * dy);
 }
 
-export function createScore(task) {
+export function createScore(task, timestep = 0) {
   let [lastX, lastY] = task.start;
   const route = [task.start, ...task.gates];
   const score = { time: 0, length: 0, passed: 0, deviation: 0, tilt: 0, collisions: 0, result: '进行中' };
   function sample(x, y, time, tilt, fallen) {
     if (score.result !== '进行中') return;
+    if (time > task.duration + timeTolerance) {
+      score.result = '超时';
+      return;
+    }
     const next = task.gates[score.passed];
     score.length += Math.hypot(x - lastX, y - lastY);
     lastX = x;
@@ -85,9 +92,11 @@ export function createScore(task) {
       score.result = '跌倒';
       return;
     }
-    if (Math.hypot(x - next[0], y - next[1]) <= task.radius) score.passed++;
+    if (withinGate(x, y, next, task.radius)) score.passed++;
     if (score.passed === task.gates.length) score.result = '完成';
-    else if (time + 1e-9 >= task.duration) score.result = '超时';
+    // Stop on the last full physics step within the limit, including an exact finish.
+    else if (time + timeTolerance >= task.duration || time + timestep > task.duration + timeTolerance)
+      score.result = '超时';
   }
   return { score, sample };
 }
@@ -149,7 +158,7 @@ export function createRunner(robot, policy, task, round) {
   if (dt < 0.0001 || dt > 0.01) throw new Error('实验步长需在 0.1 和 10 ms 之间。');
   placeStart(robot, task, round);
   const { mapping, decide } = createController({ robot, ...policy });
-  const { score, sample } = createScore(task);
+  const { score, sample } = createScore(task, dt);
   const collisions = collisionCounter(robot, base.id);
   const slope = ((robot.terrain?.slope ?? 0) * Math.PI) / 180;
   let step = 0,

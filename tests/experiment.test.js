@@ -64,6 +64,25 @@ test('failure precedes arrival and timeouts do not count as success', () => {
   assert.match(csv, /"policy:bad""file",跌倒/);
 });
 
+test('a gate includes its boundary at the deadline but never a later sample', () => {
+  const task = validateTask({ ...defaultTask, gates: [[1, 0]], duration: 1 });
+  assert.throws(() => validateTask({ ...task, start: [0.85, 0] }), /判定半径/);
+  const exact = createScore(task);
+  exact.sample(0.85, 0, 1, 0, false);
+  assert.equal(exact.score.result, '完成');
+  const late = createScore({ ...task, duration: 1.001 });
+  late.sample(0.849, 0, 1, 0, false);
+  late.sample(0.851, 0, 1.002, 0, false);
+  assert.equal(late.score.result, '超时');
+  assert.equal(late.score.passed, 0);
+  assert.equal(late.score.length, 0.849);
+  const fixedStep = createScore({ ...task, duration: 1.001 }, 0.002);
+  fixedStep.sample(0.849, 0, 0.998, 0, false);
+  assert.equal(fixedStep.score.result, '进行中');
+  fixedStep.sample(0.849, 0, 1, 0, false);
+  assert.equal(fixedStep.score.result, '超时');
+});
+
 test('rotated solids snap to their actual support plane and radial scaling stays uniform', () => {
   const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI / 2);
   for (const shape of ['box', 'cylinder', 'sphere'])

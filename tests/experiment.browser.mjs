@@ -125,6 +125,24 @@ try {
       const settings = await el('scene-settings-toggle').boundingBox();
       assert.ok(tools.y + tools.height <= settings.y && Math.abs(tools.x + tools.width - settings.x - settings.width) < 1);
       if (!offline) {
+        await click('scene-preset-toggle');
+        await click('scene-import');
+        await el('scene-xml').fill(
+          '<worldbody><body name="cube" pos="1 0 .1"><freejoint/>' +
+          '<geom type="box" size=".1 .1 .1" density="250" friction=" 0.4 0.015 0.001 "/></body></worldbody>',
+        );
+        await click('scene-edit-draft');
+        await has('layout-status', '点选');
+        assert.equal(await el('layout-mass').inputValue(), '');
+        await click('layout-free');
+        await click('layout-free');
+        await fill('layout-mu', '0.8');
+        await click('layout-apply');
+        const draft = await el('scene-xml').inputValue();
+        assert.doesNotMatch(draft, /\bmass=/);
+        assert.match(draft, /density="250"/);
+        assert.match(draft, /friction="0.8 0.015 0.001"/);
+        await click('custom-scene-close');
         await click('open-duel');
         await ready('duel-run');
         await has('duel-scene', '独立 Go2');

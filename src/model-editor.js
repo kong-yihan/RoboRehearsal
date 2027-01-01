@@ -81,18 +81,21 @@ export function initModelEditor(apply) {
   applyButton.addEventListener("click", async () => {
     const original = source;
     const drafts = draftsInView();
-    const changes = new Map([...source.documents, ...drafts]);
+    // Reinstating an include should use its last applied contents, even if it was absent on the previous compile.
+    const changes = new Map([...model.applied, ...source.documents, ...drafts]);
     report("正在重新编译模型…");
     try {
       const next = await apply(() => original.recompile(changes));
       if (!next || source !== original) return;
       for (const path of drafts.keys()) {
+        // Removed includes were not compiled. Keep their edits as drafts.
+        if (!next.documents.has(path)) continue;
         const { applied, drafts } = documentState(path);
         applied.set(path, next.documents.get(path));
         drafts.delete(path);
       }
       show(next, modelKey);
-      report("修改已应用，仿真已从初始状态加载。");
+      if (!draftsInView().size) report("修改已应用，仿真已从初始状态加载。");
     } catch (error) {
       if (source === original) report(`修改未应用。${error.message || String(error)}`, true);
     }
