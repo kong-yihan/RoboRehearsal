@@ -6,9 +6,24 @@ from stable_baselines3.common.env_checker import check_env
 
 from .environment import ROOT, make_env
 from .evaluate import cases, episode
+from .velocity import Velocity
 
 
 class EnvironmentTests(unittest.TestCase):
+    def test_velocity_matches_wasm(self):
+        env = Velocity()
+        check_env(env)
+        cmd = [.3, .1, .45]
+        initial, _ = env.reset(options={'cmd': cmd})
+        for _ in range(10):
+            obs, _, failed, _, _ = env.step(np.array([.12, -.25, .16]))
+            self.assertFalse(failed)
+        # Same one-second mixed-command fixture as tests/drive.test.js.
+        np.testing.assert_allclose([*env.pose(), *obs], [
+            .23154741, .12039347, .39866727, .6, .3, .45, .599658, .2509911, .4290147, .12, -.25, .16,
+        ], atol=1e-5, rtol=0)
+        np.testing.assert_array_equal(initial, env.reset(options={'cmd': cmd})[0])
+
     def test_contract_and_seed(self):
         for task in ['go2', 'cartpole']:
             cfg = yaml.safe_load((ROOT / f'training/configs/{task}.yaml').read_text())

@@ -48,9 +48,23 @@ export function createStage(container, label) {
     new THREE.LineBasicMaterial({ color: 0x52666b, transparent: true, opacity: 0.52, depthWrite: false }),
   );
   scene.add(light, hemi, grid);
-  let visual, onResize;
+  let visual, onResize, inset;
   function draw() {
     renderer.render(scene, camera);
+    if (inset) {
+      const { clientWidth: w, clientHeight: h } = container;
+      const width = Math.round(Math.min(w * 0.33, h * 0.62, 300));
+      const height = Math.round(width * 0.61);
+      if (!width || !height) return;
+      inset.aspect = width / height;
+      inset.updateProjectionMatrix();
+      renderer.setScissorTest(true);
+      renderer.setScissor(w - width - 12, h - height - 12, width, height);
+      renderer.setViewport(w - width - 12, h - height - 12, width, height);
+      renderer.render(scene, inset);
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, w, h);
+    }
   }
   function resize() {
     const { clientWidth: w, clientHeight: h } = container;
@@ -115,6 +129,7 @@ export function createStage(container, label) {
     canvas,
     orbit,
     frame,
+    setInset(value) { inset = value; },
     draw,
     show,
     setSlope,

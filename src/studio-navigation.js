@@ -2,7 +2,7 @@ import { initDebugDrawer } from "./debug-drawer.js";
 import {
   createElement, Box, Workflow, BrainCircuit, CircleDot, CodeXml, Network, SquareTerminal, CircleQuestionMark,
   Upload, Layers, MousePointer2, Hand, MousePointerClick, Grab, Scan, ArrowUpFromLine, Settings2,
-  StepForward, RotateCcw, Camera, SlidersHorizontal, ChartSpline, Keyboard, Maximize, Minimize,
+  StepForward, RotateCcw, Camera, SlidersHorizontal, ChartSpline, Keyboard, Maximize, Minimize, Gamepad2,
 } from "lucide";
 
 const links = [...document.querySelectorAll(".studio-rail a")];
@@ -22,6 +22,8 @@ function setupTools() {
     '#model-editor': CodeXml, '#ros-panel': Network, '#console-panel': SquareTerminal, '#robot-guide-card': CircleQuestionMark,
   };
   for (const link of links) link.prepend(glyph(navigation[link.hash], 21));
+  // Driving is a modal action, not a hash link. Preserve the selected panel underneath it.
+  document.getElementById('drive-open').prepend(glyph(Gamepad2, 21));
   for (const [selector, shape] of [
     ['#model-import-toggle', Upload], ['#scene-preset-toggle', Layers],
     ['[data-interaction="view"]', MousePointer2], ['[data-interaction="pull"]', Hand],

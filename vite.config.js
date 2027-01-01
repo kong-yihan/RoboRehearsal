@@ -66,7 +66,7 @@ export default defineConfig(({ mode }) => {
     build: single ? {
       // Both runtimes receive their offline WASM URLs explicitly. Leave dependency fallback URLs external.
       assetsInlineLimit: file => file.endsWith(".wasm") ? false
-        : /\.(?:obj|STL)\.gzip$/.test(file) ? true : undefined,
+        : /(?:\.(?:obj|STL)\.gzip|\.onnx)$/.test(file) ? true : undefined,
       rollupOptions: { output: { codeSplitting: false } },
     } : {},
   };

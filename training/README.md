@@ -69,6 +69,20 @@ python -m training.report --cart runs/cartpole --go2 runs/go2 --out runs/report
 - 批量评测中选择当前策略或残差 PPO，勾选「与基础行走对照」，时长 6 秒，依次导出标准、泛化结果。命名为 `runs/browser/standard.csv` 和 `runs/browser/generalization.csv` 后，在报告命令后加 `--browser runs/browser`。同一起点成对分析，不能把 6 秒距离直接当成稳态速度。
 - 若标准组有跌倒、平地距离低于 1.40 m 或坡道和侧推侧偏均未改善 20%，保留基础行走为默认。即便通过，仍需单独检查低摩擦滑移、泛化工况和实际演示。
 
+### 驾驶专用：Go2 速度跟踪 PPO
+
+使用同一 Python 环境，在项目根目录运行（`--out` 须为尚不存在的目录）：
+
+```sh
+python -m training.velocity --steps 60000 --out runs/velocity-new
+```
+
+这是独立于直行残差策略的速度修正网络，不替换 `go2-walk` 或一般 ONNX + JSON 导入流程。策略输入 `state[1,9]` 按顺序为机身坐标系目标速度 `(vx, vy, yaw_rate)`、平滑的实际速度、上一次网络修正。前两组分别乘 `(2,3,1)`，单位为 m/s、m/s、rad/s。输出 `adjustment[1,3]` 限幅至 ±1，按驾驶控制器缩放；每 100 ms 更新一次修正，10 ms 更新对角小跑逆运动学，2 ms 更新关节 PD 力矩。不要将这个模型直接作为 12 关节策略导入。
+
+CPU、4 个环境、种子 203、两层 64 单元 Tanh。每 10,000 步验证一次并记录 `validation.csv`，保留最低验证误差的 `best.zip` 和 `go2-velocity.onnx`。导出会用 100 组固定随机输入检查与 PyTorch 的差异。内置权重取自本次 60,000 步训练的第 50,000 步。八条固定速度指令各运行 3.2 秒，去掉前 1 秒，对平均实测速度与目标之差乘 `(1,1,0.35)` 后求二范数，再对八条指令取均值。零网络修正为 0.01869，所选模型为 0.01389。这是选模验证集结果，不是独立泛化成绩或避障成功率。
+
+本地替换前请备份 `src/policies/go2-velocity.onnx`，只复制同接口的 ONNX 到该路径。重新执行单元测试和两种构建，再按主 README 的绕障流程检查。导航本身使用平面雷达、仿真位姿、占用栅格和 A*，不是网络直接从雷达输出动作。
+
 ## 5. 构建、部署和回退
 
 本地核验通过后，用 `python -m training.export --run runs/实验名 --publish` 将对应模型及 JSON 放入 `public/policies/`。这一步只在本地复制文件，不会发布到互联网。然后执行：

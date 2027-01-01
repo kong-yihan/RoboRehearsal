@@ -3,6 +3,7 @@ import { Box, Columns2, Route } from 'lucide';
 import { icon } from './lab-stage.js';
 import { initLayoutEditor } from './layout-editor.js';
 import { initDuel } from './duel.js';
+import { initDrive } from './drive-room.js';
 import { initSweep } from './sweep-panel.js';
 import { initWorkbenchTrail } from './motion-trail.js';
 import { createRobotModel, getEngine } from "./robot-model.js";
@@ -230,7 +231,7 @@ export function initWorkbench() {
     signal.throwIfAborted();
     return createRobotModel(mj, source, load);
   }
-  const duel = initDuel({policy, async getScene(signal) {
+  async function getGo2LabScene(signal) {
     if (current.policyPreset === 'go2') {
       const terrain = current.terrain;
       const settings = terrain && current.customTerrain ? ` · ${terrain.slope}° · μ ${terrain.friction ?? '默认'}` : '';
@@ -239,7 +240,9 @@ export function initWorkbench() {
     const base = getGo2Source('flat');
     const source = activeLayer ? await mergeLayer(base,activeLayer) : base;
     return {robot:await freshRobot(source,signal),title:`独立 Go2 · ${activeLayer?.name ?? '基础场景'}`};
-  }});
+  }
+  const duel = initDuel({policy, getScene:getGo2LabScene});
+  initDrive({getScene:getGo2LabScene, pause:pauseForLab});
   function openRace() {
     if (pending || !current) return;
     pauseForLab();
@@ -428,6 +431,7 @@ export function initWorkbench() {
     $("scene-follow").disabled = !current || pending;
     sceneToggle.disabled = !current || pending;
     $('open-duel').disabled = $('scene-visual-open').disabled = !current || pending;
+    $('drive-open').disabled = !current || pending;
     $("scene-preset-name").textContent = sceneName();
     sceneToggle.title = sceneName();
     $("scene-import").disabled = pending;

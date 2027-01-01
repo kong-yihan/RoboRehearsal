@@ -52,6 +52,7 @@
     </header>
     <nav class="studio-rail" aria-label="工作台导航">
       <a href="#robot-page" aria-current="location"><span>视图</span></a>
+      <button id="drive-open" type="button" aria-haspopup="dialog" aria-controls="drive-room" disabled><span>驾驶</span></button>
       <a href="#policy-panel"><span>策略</span></a>
 <!-- lab:start -->
       <a href="#training-panel"><span>训练</span></a>
@@ -568,6 +569,7 @@
         <div class="scene-complete"><span class="small-label">包含机器人、网格或多个文件？</span><button type="button" id="scene-complete-import" class="reset-button">导入完整场景</button></div>
       </div>
     </dialog>
+    <dialog class="lab-dialog" id="drive-room" aria-labelledby="drive-title"></dialog>
     <dialog class="lab-dialog" id="layout-editor" aria-labelledby="layout-title"></dialog>
     <dialog class="lab-dialog" id="duel" aria-labelledby="duel-title"></dialog>
     <dialog class="lab-dialog" id="sweep-dialog" aria-labelledby="sweep-title"></dialog>

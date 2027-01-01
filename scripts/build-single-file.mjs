@@ -25,7 +25,7 @@ const inlined = html
   .replace(styleTag, () => `<style>\n${css}\n</style>`)
   .replace(scriptTag, () => `<script type="module">\n${inlineJs}\n</script>`);
 
-if (/src="\.\/assets\/|href="\.\/assets\//.test(inlined)) {
+if (/src="\.\/assets\/|href="\.\/assets\/|new URL\([`'"][^`'"]+\.onnx[`'"]/.test(inlined)) {
   throw new Error('Inlined HTML still references external assets');
 }
 

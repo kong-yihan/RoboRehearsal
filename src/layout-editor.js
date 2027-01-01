@@ -30,6 +30,7 @@ import {
 } from './layout-document.js';
 import { appendObject, readLayer, sceneTemplates } from './custom-scene.js';
 import { downloadFile } from './download.js';
+import { generateTerrain, terrainTypes, initialTerrain } from './terrain-generator.js';
 
 const $ = id => document.getElementById('layout-' + id);
 const number = (id, label, min, max) =>
@@ -54,6 +55,15 @@ const markup = `<header class="tool-heading"><h2 id="layout-title">三维场景�
       <div class="lab-row layout-foot"><label class="check"><input type="checkbox" id="layout-snap">吸附 0.05 m / 15°</label><button class="reset-button" id="layout-ground">贴地</button><button class="reset-button" id="layout-top">俯视</button></div>
     </div>
     <aside class="layout-side">
+      <details class="terrain-creator"><summary>自动生成地形</summary>
+        <form id="layout-generate">
+          <label>类型<select id="layout-terrain">${Object.entries(terrainTypes).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+          <div class="lab-fields">${number('length','长 m',2,18)}${number('width','宽 m',2,14)}${number('height','总高 m',.015,1.5)}</div>
+          <div class="lab-fields">${number('amount','数量',1,40)}${number('seed','随机种子',0,2147483647)}<button class="reset-button" id="layout-random" type="button">换种子</button></div>
+          <button type="submit" class="reset-button" id="layout-build-terrain">生成并替换预览</button>
+          <span class="small-label">从前方 0.8 m 开始。可撤销，应用后才会改变仿真。</span>
+        </form>
+      </details>
       <label>场景名称<input id="layout-name" type="text" maxlength="60"></label>
       <div class="lab-row layout-storage">
         <select id="layout-stored" aria-label="本地场景库"></select>
@@ -124,6 +134,28 @@ export function initLayoutEditor({ prepare, apply, openRace }) {
   }))
     icon($(id), shape);
   const fields = $('properties');
+  for (const key of ['length', 'width', 'height', 'seed']) $(key).value = initialTerrain[key];
+  $('amount').value = initialTerrain.count;
+  $('terrain').onchange = () => {
+    const type = $('terrain').value;
+    $('height').value = { stairs: 0.15, ramp: 0.2, bumps: 0.03, rough: 0.04, stones: 0.08, mixed: 0.12 }[type] ?? 0.5;
+    $('amount').value = { stairs: 6, ramp: 1, bumps: 8, rough: 14, stones: 24, mixed: 12 }[type] ?? 5;
+  };
+  $('random').onclick = () => {
+    $('seed').value = Math.floor(Math.random() * 2147483648);
+  };
+  $('generate').onsubmit = event => {
+    event.preventDefault();
+    try {
+      const options = { type: $('terrain').value, count: $('amount').valueAsNumber };
+      for (const key of ['length', 'width', 'height', 'seed']) options[key] = $(key).valueAsNumber;
+      replace(generateTerrain(options), 0);
+      $('stored').value = '';
+      $('forget').disabled = true;
+    } catch (error) {
+      report(error.message, true);
+    }
+  };
   let ctx;
   function report(message, error = false) {
     $('status').textContent = message;

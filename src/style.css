@@ -112,7 +112,9 @@ h1, h2, h3, h4, p, dl, dd { margin: 0; }
   background: var(--navy);
   border-right: 1px solid var(--soft-line);
 }
-.studio-rail a {
+.studio-rail :is(a, button) {
+  background: transparent;
+  padding: 0;
   min-height: 60px;
   display: flex;
   flex-direction: column;
@@ -127,9 +129,9 @@ h1, h2, h3, h4, p, dl, dd { margin: 0; }
   white-space: nowrap;
   text-decoration: none;
 }
-.studio-rail a:hover { color: var(--ink); background: var(--panel); }
+.studio-rail :is(a, button:enabled):hover { color: var(--ink); background: var(--panel); }
 .studio-rail a[aria-current] { color: var(--accent); background: var(--tint); border-color: var(--accent-line); }
-.studio-rail a:focus-visible { outline-offset: -3px; }
+.studio-rail :is(a, button):focus-visible { outline-offset: -3px; }
 .rail-guide { margin-block-start: auto; }
 
 /* The scene gets the flexible row. The inspector keeps its own scroll area. */
@@ -602,15 +604,15 @@ textarea { display: block; width: 100%; padding: 8px; resize: vertical; font: 13
 
 /* A brief entrance for the live view, plus hover and press feedback on controls. */
 [data-enter] .scene-identity { animation: scene-enter 420ms cubic-bezier(.16, 1, .3, 1) both; }
-:where(.reset-button, .file-button, .interaction-modes button, .studio-rail a, .inspector-tabs button) { transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, translate 120ms ease, scale 90ms ease; }
+:where(.reset-button, .file-button, .interaction-modes button, .studio-rail :is(a, button), .inspector-tabs button) { transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, translate 120ms ease, scale 90ms ease; }
 @media (hover: hover) and (pointer: fine) {
   :where(.reset-button:enabled, .file-button:not(:has(input:disabled)), .interaction-modes button:enabled):hover { translate: 0 -1px; }
 }
-:where(.reset-button:enabled, .file-button:not(:has(input:disabled)), .interaction-modes button:enabled, .studio-rail a):active { translate: 0 1px; scale: .985; }
+:where(.reset-button:enabled, .file-button:not(:has(input:disabled)), .interaction-modes button:enabled, .studio-rail :is(a, button:enabled)):active { translate: 0 1px; scale: .985; }
 @keyframes scene-enter { from { opacity: .65; translate: 0 5px; } to { opacity: 1; translate: 0 0; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
-  :where(.reset-button, .file-button, .interaction-modes button, .studio-rail a) { translate: none !important; scale: none !important; }
+  :where(.reset-button, .file-button, .interaction-modes button, .studio-rail :is(a, button)) { translate: none !important; scale: none !important; }
 }
 
 @media (max-width: 1190px) {
@@ -631,7 +633,7 @@ textarea { display: block; width: 100%; padding: 8px; resize: vertical; font: 13
   body { display: block; height: auto; min-height: 100dvh; padding-bottom: var(--bottom-rail); }
   .studio-header { min-height: var(--topbar-height); padding-block: 8px; }
   .studio-rail { position: fixed; z-index: 10; inset: auto 0 0; flex-direction: row; justify-content: space-evenly; gap: 0; padding: 4px 0 calc(4px + env(safe-area-inset-bottom)); border: 0; border-top: 1px solid var(--line); }
-  .studio-rail a { flex: 1; min-width: 0; min-height: 47px; }
+  .studio-rail :is(a, button) { flex: 1; min-width: 0; min-height: 47px; }
   .rail-guide { margin-block-start: 0; }
   .workspace { display: flex; flex-direction: column; }
   .robot-scene { grid-template-rows: auto auto auto; }
@@ -832,7 +834,7 @@ textarea { display: block; width: 100%; padding: 8px; resize: vertical; font: 13
   .key-guide, #studio-fullscreen, .transport button svg, #snapshot-toggle svg { display: none; }
   .studio-header { gap: 8px; }
   .studio-brand { padding-right: 0; border-right: none; }
-  .studio-rail a { font-size: 11px; gap: 4px; }
+  .studio-rail :is(a, button) { font-size: 11px; gap: 4px; }
   .studio-mark { width: 32px; height: 32px; }
   .scene-identity h2 { font-size: 21px; }
   .studio-model .reset-button { padding-inline: 10px; }
