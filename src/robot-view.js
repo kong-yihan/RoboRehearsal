@@ -37,8 +37,8 @@ export function createVisual(robot, collisionGroup, originalArm = false) {
   // MuJoCo uses +Z up. The outer Workbench scene uses Three.js +Y up.
   group.rotation.x = -Math.PI / 2;
   const collisionMaterial = new THREE.MeshBasicMaterial({ color: 0xf59f58, wireframe: true, depthTest: false, transparent: true, opacity: 0.62 });
-  const floorTint = new THREE.Color(0x233140);
-  const groundShadow = new THREE.ShadowMaterial({ color: 0x020611, opacity: 0.52, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  const floorTint = new THREE.Color(0x263237);
+  const groundShadow = new THREE.ShadowMaterial({ color: 0x080c16, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   const meshes = [];
   const pickable = [];
   const meshGeometries = new Map();
@@ -130,7 +130,7 @@ export function createVisual(robot, collisionGroup, originalArm = false) {
     select(bodyId, joint) {
       selectedJoint = joint;
       for (const { body, mesh, isPlane } of meshes) {
-        if (!isPlane) mesh.traverse(part => part.material.emissive.setHex(body === bodyId ? 0x146052 : 0));
+        if (!isPlane) mesh.traverse(part => part.material.emissive.setHex(body === bodyId ? 0x4c651d : 0));
       }
     },
     pick(raycaster, includeTrim = true) {
@@ -203,7 +203,7 @@ export function createRobotView(viewport, onPick, interaction) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.y = 0.75;
   const grid = createStudioGrid();
-  const key = new THREE.DirectionalLight(0xfff7ef, 2.3);
+  const key = new THREE.DirectionalLight(0xfff7e8, 2.3);
   const lightDirection = new THREE.Vector3(3, 6, 2).normalize();
   key.position.copy(lightDirection);
   key.castShadow = true;
@@ -211,9 +211,9 @@ export function createRobotView(viewport, onPick, interaction) {
   key.shadow.radius = 3;
   key.shadow.bias = -0.0004;
   scene.add(key.target);
-  const rim = new THREE.DirectionalLight(0xbce2ff, 2.1);
+  const rim = new THREE.DirectionalLight(0xe6f1ed, 2.1);
   rim.position.set(-4, 2, -2);
-  scene.add(grid, new THREE.HemisphereLight(0xf3faff, 0x8492a4, 1.6), key, rim);
+  scene.add(grid, new THREE.HemisphereLight(0xf4fbff, 0x879083, 1.6), key, rim);
   let visual;
   let isDemoArm = false;
   let autoFrame = null;

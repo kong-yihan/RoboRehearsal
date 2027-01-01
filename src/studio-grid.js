@@ -32,12 +32,12 @@ export function createStudioGrid() {
         float fine = grid(cell);
         float major = grid(cell / 5.0);
         float alpha = (0.18 * fine + 0.12 * major) * fade;
-        vec3 color = vec3(0.47, 0.64, 0.77);
+        vec3 color = mix(vec3(82.0, 102.0, 107.0), vec3(120.0, 142.0, 114.0), major) / 255.0;
         if (showBase) {
           float r = length(world);
           float px = max(fwidth(r), 0.0001);
           float ao = 0.62 * (1.0 - smoothstep(0.338, 0.49, r));
-          color = mix(color, vec3(0.01, 0.025, 0.045), smoothstep(0.0, 0.3, ao));
+          color = mix(color, vec3(0.01, 0.025, 0.028), smoothstep(0.0, 0.3, ao));
           alpha = max(alpha, ao);
           // Graduations around the fixed pedestal, at five degree intervals.
           float a = atan(world.y, world.x) * 11.459156;
@@ -49,7 +49,7 @@ export function createStudioGrid() {
           float ring = 1.0 - smoothstep(0.0, 1.15 * px, abs(r - 0.465));
           float dial = max(0.42 * ring, 0.76 * marks) * (1.0 - smoothstep(0.009, 0.025, px));
           if (dial > alpha) {
-            color = vec3(0.34, 0.88, 0.81);
+            color = vec3(213.0, 249.0, 144.0) / 255.0;
             alpha = dial;
           }
         }
