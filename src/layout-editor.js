@@ -506,7 +506,7 @@ export function initLayoutEditor({ prepare, apply, openRace }) {
       const stage = (owner.stage = createStage($('view'), '三维场景预览'));
       stage.orbit.addEventListener('start', () => { owner.autoFrame = false; });
       stage.onResize(() => { if (ctx === owner && owner.autoFrame) fit(owner.top); });
-      stage.show(robot, target.source.collisionGroup);
+      stage.show(robot, target.source.collisionGroup, target.originalArm);
       owner.robotHeight = robot.data.xpos.reduce((height, value, i) => i % 3 === 2 ? Math.max(height, value) : height, .5);
       const gizmo = (owner.gizmo = new TransformControls(stage.camera, stage.canvas));
       gizmo.setSize(0.74);

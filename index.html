@@ -3,7 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0e1216" />
+    <meta name="theme-color" content="#10151d" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2353e3c2'/%3E%3Cpath d='M7 25h15M10 24l6-8-6-7 10-2 4 5' fill='none' stroke='%23111922' stroke-width='3'/%3E%3C/svg%3E" />
     <meta name="page-type" content="software" />
     <meta name="site-kind" content="software" />
     <meta name="description" content="在浏览器中加载机器人模型、调试关节、运行 MuJoCo 仿真和 ONNX 策略。" />
@@ -16,7 +17,13 @@
     <a class="skip-link" href="#robot-page">跳到三维场景</a>
     <header class="studio-header">
       <div class="studio-brand">
-        <div class="studio-mark" aria-hidden="true"><i></i><i></i></div>
+        <svg class="studio-mark" aria-hidden="true" viewBox="0 0 40 40" fill="none">
+          <rect width="40" height="40" rx="11" fill="currentColor"/>
+          <g stroke="#0b2424" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+            <path d="M8 31h16m-13-1 2-5a4 4 0 0 1 7 0l2 5m-4-9-5-7m3-4 9 4m-2 3-8-2M29 18l2 3-3 4m-4-5-2 3"/>
+            <circle cx="12.5" cy="11.5" r="4"/><circle cx="27" cy="16" r="3"/>
+          </g>
+        </svg>
         <div class="brand-lockup">
           <h1 id="robot-title" class="studio-name">机演工坊<span class="sr-only"> · 机器人仿真工作台</span></h1>
           <span class="wordmark" lang="en">RoboRehearsal</span>
@@ -33,28 +40,29 @@
           </select>
         </label>
         <button id="robot-demo" class="reset-button" type="button" aria-label="加载内置模型">加载</button>
-        <button id="model-import-toggle" class="reset-button import-trigger" type="button" aria-haspopup="dialog" aria-controls="import-panel"><span class="import-icon" aria-hidden="true"></span>导入模型</button>
+        <button id="model-import-toggle" class="reset-button import-trigger" type="button" aria-haspopup="dialog" aria-controls="import-panel">导入模型</button>
       </div>
       <div class="studio-meta">
         <div class="state-pill"><span class="engine-label">MuJoCo</span><span id="studio-state" class="studio-state" data-state="loading" role="status">正在加载</span></div>
 <!-- lab:start -->
         <div class="state-pill ros-pill"><span>ROS 2</span><span id="studio-ros-state" data-state="idle">未连接</span></div>
 <!-- lab:end -->
+        <button type="button" id="studio-fullscreen" class="reset-button" hidden aria-label="进入全屏" title="进入全屏"></button>
       </div>
     </header>
     <nav class="studio-rail" aria-label="工作台导航">
-      <a href="#robot-page" aria-current="location"><i class="glyph glyph-view" aria-hidden="true"></i><span>视图</span></a>
-      <a href="#policy-panel"><i class="glyph glyph-policy" aria-hidden="true"></i><span>策略</span></a>
+      <a href="#robot-page" aria-current="location"><span>视图</span></a>
+      <a href="#policy-panel"><span>策略</span></a>
 <!-- lab:start -->
-      <a href="#training-panel"><i class="glyph glyph-training" aria-hidden="true"></i><span>训练</span></a>
+      <a href="#training-panel"><span>训练</span></a>
 <!-- lab:end -->
-      <a href="#clip-panel"><i class="glyph glyph-clip" aria-hidden="true"></i><span>录制</span></a>
-      <a href="#model-editor"><i class="glyph glyph-code" aria-hidden="true"></i><span>源码</span></a>
+      <a href="#clip-panel"><span>录制</span></a>
+      <a href="#model-editor"><span>源码</span></a>
 <!-- lab:start -->
-      <a href="#ros-panel"><i class="glyph glyph-ros" aria-hidden="true"></i><span>ROS 2</span></a>
+      <a href="#ros-panel"><span>ROS 2</span></a>
 <!-- lab:end -->
-      <a href="#console-panel"><i class="glyph glyph-console" aria-hidden="true"></i><span>日志</span></a>
-      <a class="rail-guide" href="#robot-guide-card"><i class="glyph glyph-voice" aria-hidden="true"></i><span>帮助</span></a>
+      <a href="#console-panel"><span>日志</span></a>
+      <a class="rail-guide" href="#robot-guide-card"><span>帮助</span></a>
     </nav>
     <main class="workspace">
       <section class="scene robot-scene" id="robot-page" tabindex="-1" aria-labelledby="robot-name" data-enter>
@@ -63,7 +71,7 @@
             <div class="scene-heading">
               <h2 id="robot-name">桌面机械臂</h2>
               <div class="scene-picker">
-                <button id="scene-preset-toggle" type="button" class="reset-button" aria-expanded="false" aria-controls="scene-presets" disabled>场景 <span id="scene-preset-name">基础场景</span></button>
+                <button id="scene-preset-toggle" type="button" class="reset-button" aria-expanded="false" aria-controls="scene-presets" disabled><span class="sr-only">场景</span><span id="scene-preset-name">基础场景</span></button>
                 <div id="scene-presets" class="scene-settings scene-presets" role="group" aria-label="场景参数" hidden>
                   <div class="scene-variants" id="scene-variants" hidden>
                     <button type="button" class="reset-button" data-scene="flat" aria-pressed="true">基础场景</button>
@@ -108,9 +116,9 @@
                 <button id="open-duel" type="button" aria-haspopup="dialog" aria-controls="duel" disabled>双屏实验</button>
                 <button id="trail-toggle" type="button" aria-pressed="false" disabled>轨迹</button>
               </div>
-              <button id="robot-fit" class="reset-button" type="button" disabled>重置视角</button>
-              <button id="robot-bottom" class="reset-button" type="button" disabled>底视图</button>
-              <button id="scene-settings-toggle" class="reset-button settings-toggle" type="button" aria-expanded="false" aria-controls="scene-settings"><span class="settings-icon" aria-hidden="true"></span>视图设置</button>
+              <button id="robot-fit" class="reset-button camera-tool" type="button" title="重置视角" disabled><span>重置视角</span></button>
+              <button id="robot-bottom" class="reset-button camera-tool" type="button" title="底视图" disabled><span>底视图</span></button>
+              <button id="scene-settings-toggle" class="reset-button camera-tool settings-toggle" title="视图设置" type="button" aria-expanded="false" aria-controls="scene-settings"><span>视图设置</span></button>
               <div id="scene-settings" class="scene-settings" hidden>
                 <label class="interaction-strength">施力上限 <input id="scene-strength" type="range" min="5" max="120" value="55" step="5"><output for="scene-strength" id="scene-strength-value">55 N</output></label>
                 <label class="check"><input id="scene-follow" type="checkbox"> 跟随镜头</label>
@@ -124,7 +132,6 @@
         </header>
         <div class="viewport robot-viewport" id="robot-viewport" data-visual data-enter-media>
           <p class="scene-status" id="robot-loading" role="status">正在加载示例模型…</p>
-          <div class="scene-corners" aria-hidden="true"></div>
           <div class="scene-caption">
             <p id="scene-gesture-hint" class="gesture-hint">拖动画面旋转，点按部件查看关节</p>
             <span id="robot-selection" class="pick-status" role="status" hidden></span>
@@ -138,7 +145,7 @@
             <button id="robot-run" class="reset-button primary-button" type="button" title="空格切换运行" disabled>运行</button>
             <button id="robot-step" class="reset-button" type="button" title="句点键单步" disabled>单步</button>
             <button id="robot-reset" class="reset-button" type="button" title="R 复位" disabled>复位</button>
-            <label class="compact-field"><span>倍速</span><select id="robot-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+            <label class="compact-field"><span>倍速</span><select id="robot-speed" aria-label="仿真倍速"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
           </div>
           <div class="scene-monitor">
             <dl class="scene-readouts">
@@ -204,9 +211,9 @@
             </div>
           </div>
           <div class="joint-tools">
-            <label for="joint-filter">按名称筛选</label>
+            <label class="sr-only" for="joint-filter">按名称筛选</label>
             <span class="search-icon" aria-hidden="true"></span>
-            <input id="joint-filter" type="search" aria-controls="robot-joints robot-actuators">
+            <input id="joint-filter" type="search" placeholder="按名称筛选" aria-controls="robot-joints robot-actuators">
           </div>
           <div class="tool-body joint-body">
             <div id="robot-joints" role="tabpanel" aria-labelledby="joint-tab"></div>
@@ -236,6 +243,14 @@
             </div>
             <p id="joint-empty" class="panel-status" role="status" hidden></p>
           </div>
+          <details class="key-guide" open>
+            <summary>快捷键</summary>
+            <dl>
+              <div><dt>运行 / 暂停</dt><dd><kbd>Space</kbd></dd></div>
+              <div><dt>单步</dt><dd><kbd>.</kbd></dd></div>
+              <div><dt>复位</dt><dd><kbd>R</kbd></dd></div>
+            </dl>
+          </details>
         </section>
       </aside>
       <section id="debug-dock" class="debug-dock" aria-labelledby="dock-title" hidden>

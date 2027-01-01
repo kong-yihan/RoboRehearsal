@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createScenePointer } from "./scene-pointer.js";
 import { createContactMarkers } from "./contact-markers.js";
+import { detailArm } from "./arm-finish.js";
+import { createStudioGrid } from "./studio-grid.js";
 
 function geometryFor(model, index, meshGeometries) {
   const type = model.geom_type[index];
@@ -29,14 +31,14 @@ function geometryFor(model, index, meshGeometries) {
   }
 }
 
-export function createVisual(robot, collisionGroup) {
+export function createVisual(robot, collisionGroup, originalArm = false) {
   const { model, data } = robot;
   const group = new THREE.Group();
   // MuJoCo uses +Z up. The outer Workbench scene uses Three.js +Y up.
   group.rotation.x = -Math.PI / 2;
   const collisionMaterial = new THREE.MeshBasicMaterial({ color: 0xf59f58, wireframe: true, depthTest: false, transparent: true, opacity: 0.62 });
-  const floorTint = new THREE.Color(0x263237);
-  const groundShadow = new THREE.ShadowMaterial({ color: 0x080c16, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  const floorTint = new THREE.Color(0x233140);
+  const groundShadow = new THREE.ShadowMaterial({ color: 0x020611, opacity: 0.52, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
   const meshes = [];
   const pickable = [];
   const meshGeometries = new Map();
@@ -59,6 +61,7 @@ export function createVisual(robot, collisionGroup) {
       color, roughness: 0.62, transparent: alpha < 1, opacity: alpha,
     });
     const mesh = new THREE.Mesh(geometry, material);
+    if (originalArm && !isPlane) detailArm(mesh, index, model);
     const collides = !isPlane && Boolean(model.geom_contype[index] || model.geom_conaffinity[index]);
     const collisionOnly = collides && model.geom_group[index] === collisionGroup;
     mesh.visible = alpha > 0 && !collisionOnly;
@@ -78,6 +81,10 @@ export function createVisual(robot, collisionGroup) {
     const body = model.geom_bodyid[index];
     mesh.userData.body = body;
     if (mesh.visible) pickable.push(mesh);
+    if (!isPlane) for (const trim of mesh.children) {
+      trim.userData.body = body;
+      pickable.push(trim);
+    }
     if (overlay) {
       overlay.userData.body = body;
       pickable.push(overlay);
@@ -123,11 +130,14 @@ export function createVisual(robot, collisionGroup) {
     select(bodyId, joint) {
       selectedJoint = joint;
       for (const { body, mesh, isPlane } of meshes) {
-        if (!isPlane) mesh.material.emissive.setHex(body === bodyId ? 0x4c651d : 0);
+        if (!isPlane) mesh.traverse(part => part.material.emissive.setHex(body === bodyId ? 0x146052 : 0));
       }
     },
-    pick(raycaster) {
-      return raycaster.intersectObjects(pickable.filter(object => object.visible), false)[0];
+    pick(raycaster, includeTrim = true) {
+      // Viewing can select a joint cover. Forces use only the original model's contact points and normals.
+      const targets = pickable.filter(object => object.visible &&
+        (object.parent === group || (includeTrim && object.parent.visible)));
+      return raycaster.intersectObjects(targets, false)[0];
     },
     collisions(enabled) { showCollisions = enabled; },
     contacts(points, showPoints, showForces) {
@@ -164,7 +174,13 @@ export function createVisual(robot, collisionGroup) {
     },
     dispose() {
       for (const geometry of new Set(meshes.map(({ mesh }) => mesh.geometry))) geometry.dispose();
-      for (const { mesh } of meshes) mesh.material.dispose();
+      for (const { mesh, isPlane } of meshes) {
+        mesh.material.dispose();
+        if (!isPlane) for (const trim of mesh.children) {
+          trim.geometry.dispose();
+          trim.material.dispose();
+        }
+      }
       collisionMaterial.dispose();
       groundShadow.dispose();
       arrow.dispose();
@@ -186,19 +202,20 @@ export function createRobotView(viewport, onPick, interaction) {
   camera.position.set(3.2, 2.5, 4.1);
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.y = 0.75;
-  const grid = new THREE.GridHelper(40, 40, 0x788e72, 0x52666b);
-  grid.material.depthWrite = false;
-  grid.material.transparent = true;
-  grid.material.opacity = 0.48;
-  const key = new THREE.DirectionalLight(0xfff7e8, 2);
+  const grid = createStudioGrid();
+  const key = new THREE.DirectionalLight(0xfff7ef, 2.3);
   const lightDirection = new THREE.Vector3(3, 6, 2).normalize();
   key.position.copy(lightDirection);
   key.castShadow = true;
   key.shadow.mapSize.set(512, 512);
+  key.shadow.radius = 3;
   key.shadow.bias = -0.0004;
   scene.add(key.target);
-  scene.add(grid, new THREE.HemisphereLight(0xf4fbff, 0x879083, 1.9), key);
+  const rim = new THREE.DirectionalLight(0xbce2ff, 2.1);
+  rim.position.set(-4, 2, -2);
+  scene.add(grid, new THREE.HemisphereLight(0xf3faff, 0x8492a4, 1.6), key, rim);
   let visual;
+  let isDemoArm = false;
   let autoFrame = null;
   let robotModel;
   let followBody = null;
@@ -263,13 +280,14 @@ export function createRobotView(viewport, onPick, interaction) {
   function fit(fromBelow = false) {
     if (!visual) return;
     autoFrame = fromBelow ? "bottom" : "overview";
-    const direction = fromBelow ? new THREE.Vector3(0, -1, 0.0001) : new THREE.Vector3(0.98, 0.64, 1.22);
+    const direction = fromBelow ? new THREE.Vector3(0, -1, 0.0001)
+      : isDemoArm ? new THREE.Vector3(-0.57, 0.69, 1) : new THREE.Vector3(0.98, 0.64, 1.22);
     frameBounds(visual.bounds(), direction.normalize(), true);
   }
 
   const pointer = createScenePointer({
     canvas: renderer.domElement, camera, controls, scene, onPick, interaction, render,
-    hitTest: raycaster => visual?.pick(raycaster),
+    hitTest: raycaster => visual?.pick(raycaster, interaction.mode() === "view"),
   });
 
   function follow(enabled, body) {
@@ -325,14 +343,16 @@ export function createRobotView(viewport, onPick, interaction) {
     addOverlay(group) { scene.add(group); render(); },
     render,
     bottomView: () => fit(true),
-    show(robot, collisionGroup) {
+    show(robot, collisionGroup, originalArm = false) {
       pointer.cancel(false);
-      const next = createVisual(robot, collisionGroup);
+      const next = createVisual(robot, collisionGroup, originalArm);
       if (visual) {
         scene.remove(visual.group);
         visual.dispose();
       }
       visual = next;
+      isDemoArm = originalArm;
+      grid.material.uniforms.showBase.value = originalArm;
       robotModel = robot;
       follow(false);
       scene.add(visual.group);
@@ -357,7 +377,12 @@ export function createRobotView(viewport, onPick, interaction) {
       const direction = new THREE.Vector3().subVectors(camera.position, controls.target).normalize();
       frameBounds(visual.bounds(bodyId), direction, false);
     },
-    isolate(bodies) { visual?.isolate(bodies); this.update(); fit(); },
+    isolate(bodies) {
+      grid.material.uniforms.showBase.value = isDemoArm && !bodies;
+      visual?.isolate(bodies);
+      this.update();
+      fit();
+    },
     contacts(points, showPoints, showForces) { visual?.contacts(points, showPoints, showForces); },
     collisions(enabled) { visual?.collisions(enabled); this.update(); },
   };
